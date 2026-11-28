@@ -50,6 +50,7 @@ First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
   "Ctrl + Alt + Drop whole stack".
   An extra Multi Key Bindings binding of Drop on that same combination (which is how it works with Drop on
   Alt + Q) is not a conflict with it.
+  Actions that need a different extra key are not a conflict either (Ctrl + Q and Ctrl + Alt + Q).
 - **Layers:** tabs for Ctrl +, Alt +, Shift + (when used) and the debug key (F3 +); with no tab selected the
   map shows the keys without a modifier, and clicking the selected tab again goes back there. Holding the
   real Ctrl, Alt, Shift or F3 key shows that layer; holding the left or the right one shows only the actions

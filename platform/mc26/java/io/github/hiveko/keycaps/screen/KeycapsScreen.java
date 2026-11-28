@@ -581,6 +581,8 @@ public class KeycapsScreen extends Screen {
             for (int j = i + 1; j < list.size(); j++) {
                 Entry a = list.get(i), b = list.get(j);
                 if (a.side() != null && b.side() != null && !a.side().equals(b.side())) continue; // left vs right
+                // different combinations (Ctrl + Q and Ctrl + Alt + Q) never fire together
+                if (!java.util.Objects.equals(a.also(), b.also())) continue;
                 String stored = KeycapsConfig.pair(layer.id, key, a.id(), b.id());
                 boolean together = !smart || (Situations.overlap(a.when(), b.when()) && !Collector.madeToShare(a, b));
                 out.add(new Pair(a, b, together, KeycapsConfig.notConflict(stored), stored));
