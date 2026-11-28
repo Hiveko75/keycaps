@@ -17,12 +17,19 @@ import java.util.Set;
  * @param when   when it can fire, for the smart conflict check ({@link Situations})
  * @param side   for the Ctrl, Alt and Shift layers: the exact modifier key the action needs
  *               ({@code key.keyboard.right.alt}), or null when either side works
+ * @param also   other keys that must be held as well, as shown ("Alt" for Ctrl + Drop when Drop itself is
+ *               Alt + Q), or null
  */
 public record Entry(Layer layer, String key, String id, Component name, Component source, String group, Component note,
-                    Set<String> when, String side) {
+                    Set<String> when, String side, String also) {
     public Entry(Layer layer, String key, String id, Component name, Component source, String group, Component note,
                  Set<String> when) {
-        this(layer, key, id, name, source, group, note, when, null);
+        this(layer, key, id, name, source, group, note, when, null, null);
+    }
+
+    public Entry(Layer layer, String key, String id, Component name, Component source, String group, Component note,
+                 Set<String> when, String side) {
+        this(layer, key, id, name, source, group, note, when, side, null);
     }
 
     /** True when this action can fire with the given modifier key held (null: any side). */

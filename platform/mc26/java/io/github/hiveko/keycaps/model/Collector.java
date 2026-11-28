@@ -226,16 +226,17 @@ public final class Collector {
                 side = anySide ? null : m;
             } else other.add(m);
         }
-        Component note = null;
+        // other keys held as well ("Alt" for Ctrl + Drop when Drop is Alt + Q): shown before the action's name
+        String also = null;
         if (!other.isEmpty()) {
-            net.minecraft.network.chat.MutableComponent held = Component.empty();
+            StringBuilder held = new StringBuilder();
             for (int i = 0; i < other.size(); i++) {
                 if (i > 0) held.append(" + ");
-                held.append(InputConstants.getKey(other.get(i)).getDisplayName());
+                held.append(InputConstants.getKey(other.get(i)).getDisplayName().getString());
             }
-            note = Component.translatable("keycaps.note.hold", held);
+            also = held.toString();
         }
-        out.add(new Entry(layer, key, id, name, source, group, join(note, extra), when, side));
+        out.add(new Entry(layer, key, id, name, source, group, extra, when, side, also));
     }
 
     static void warnOnce(String what, Throwable t) {

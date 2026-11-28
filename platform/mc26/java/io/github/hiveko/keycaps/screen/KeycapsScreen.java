@@ -721,15 +721,23 @@ public class KeycapsScreen extends Screen {
      * when only the right key works and that side is not the one held.
      */
     private String captionFor(Entry e, Layer view) {
-        if (e.layer() != view) return shortFor(e) + " " + Labels.caption(e);
+        String also = e.also() != null ? e.also() : null;
+        if (e.layer() != view) {
+            String s = shortFor(e);
+            if (also != null) s = s.substring(0, s.length() - 1) + "+" + also + ":"; // "Ctrl+Alt:"
+            return s + " " + Labels.caption(e);
+        }
         String right = rightSide(e);
-        return right != null && heldSide() == null ? right + ": " + Labels.caption(e) : Labels.caption(e);
+        String before = right != null && heldSide() == null ? right : null;
+        if (also != null) before = (before != null ? before + "+" : "+") + also;
+        return before != null ? before + ": " + Labels.caption(e) : Labels.caption(e);
     }
 
     /** "Alt + " before an action in the hover text, "R. Alt + " / "AltGr + " when only the right key works. */
     private Component prefixFor(Entry e, Layer l) {
         String right = rightSide(e);
-        return right != null ? Component.literal(right + " + ") : prefix(l);
+        Component base = right != null ? Component.literal(right + " + ") : prefix(l);
+        return e.also() == null ? base : Component.empty().append(base).append(e.also() + " + ");
     }
 
     private String shortLayer(Layer l) {

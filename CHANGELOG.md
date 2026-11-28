@@ -41,6 +41,9 @@ First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
   in the hover text: "AltGr" on keyboards that call it that (Hungarian), else "R. Alt" ("J. Alt" in
   Hungarian); left-hand and either-side actions keep plain "Alt".
 - **Esc** shows Minecraft's game menu / closing a screen (fixed in the game, not in Key Binds).
+- **Keys held as well** are part of the caption and the hover text, not a note hidden with Smart on: with Drop
+  on Alt + Q (Multi Key Bindings), the whole-stack drop shows as "Ctrl+Alt: Drop whole stack" and
+  "Ctrl + Alt + Drop whole stack".
 - **Layers:** tabs for Ctrl +, Alt +, Shift + (when used) and the debug key (F3 +); with no tab selected the
   map shows the keys without a modifier, and clicking the selected tab again goes back there. Holding the
   real Ctrl, Alt, Shift or F3 key shows that layer; holding the left or the right one shows only the actions
