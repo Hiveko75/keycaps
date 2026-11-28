@@ -23,6 +23,8 @@ First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
   as Litematica's Selection Nudge Modifier), in its caption and hover text.
 - **Fly Speed Modifier** (Vanilla: Left Alt + mouse wheel): its key only works while flying in Creative or
   Spectator, or in Freecam, so it only clashes with actions that also work then.
+- **Tweakeroo's Flexible and Accurate Block Placement keys** only change how a block is placed when you place
+  it, so with Smart on they only clash with each other, not with Sprint or other Ctrl / Alt actions.
 - **Keyboard: Auto** picks ISO (with the extra key next to left Shift, Í on Hungarian keyboards) from the game's
   language (hu_hu → Hungary) or the computer's region format, not only from the display language: Windows
   in English with a Hungarian keyboard showed ANSI and had no Í key.
