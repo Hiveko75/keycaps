@@ -59,6 +59,7 @@
   "keycaps.source.debug": "Debug",
   "keycaps.debug.overlay": "Toggle Overlay",
   "keycaps.debug.crash": "Debug Crash",
+  "keycaps.short.key.debug.crash": "Crash (10 s)",
   "keycaps.debug.profiling_chart": "Profiling Chart",
   "keycaps.debug.fps_charts": "Fps Charts",
   "keycaps.debug.network_charts": "Network Charts",

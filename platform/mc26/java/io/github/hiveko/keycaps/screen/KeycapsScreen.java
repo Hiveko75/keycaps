@@ -880,7 +880,8 @@ public class KeycapsScreen extends Screen {
                 line = line.withStyle(clash.contains(e.id()) ? ChatFormatting.RED
                         : e.when().contains(Situations.OFF) ? ChatFormatting.GRAY : ChatFormatting.WHITE);
                 line.append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY));
-                Component when = full ? whenText(e) : null;
+                // the 10-second hold is part of how the key works: shown with Smart on too
+                Component when = full || e.when().contains("hold_10s") ? whenText(e) : null;
                 if (when != null) line.append(Component.literal(" · ").append(when).withStyle(ChatFormatting.DARK_GRAY));
                 out.add(line);
                 if (full && e.note() != null) out.add(Component.literal("   ").append(e.note()).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));

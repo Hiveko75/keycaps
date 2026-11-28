@@ -59,6 +59,7 @@
   "keycaps.source.debug": "Debug",
   "keycaps.debug.overlay": "Debugfelület ki- vagy bekapcsolása",
   "keycaps.debug.crash": "Összeomlás előidézése",
+  "keycaps.short.key.debug.crash": "Összeomlás (10 mp)",
   "keycaps.debug.profiling_chart": "Teljesítménygrafikon",
   "keycaps.debug.fps_charts": "FPS-grafikonok",
   "keycaps.debug.network_charts": "Hálózati grafikonok",
