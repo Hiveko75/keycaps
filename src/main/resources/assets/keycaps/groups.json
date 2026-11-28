@@ -18,6 +18,7 @@
   ],
   "rules": [
     {"group": "items", "match": "^minecraft:hotbar_scroll"},
+    {"group": "tools", "match": "^minecraft:escape"},
     {"group": "camera", "match": "^minecraft:look"},
     {"group": "litematica", "match": "^litematica:"},
     {"group": "tweakeroo", "match": "^tweakeroo:"},

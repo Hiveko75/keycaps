@@ -45,6 +45,8 @@
   "keycaps.note.debug_modifier": "Hold it for the debug combinations (the F3 + tab)",
   "keycaps.note.hold": "Hold %s too",
   "keycaps.note.fixed": "Fixed in %s (not in Key Binds)",
+  "keycaps.fixed.escape": "Game menu / close the screen",
+  "keycaps.short.minecraft:escape": "Menu",
   "keycaps.fixed.drop_stack": "Drop whole stack",
   "keycaps.fixed.pick_with_data": "Pick Block with its data (creative)",
   "keycaps.fixed.scrollwalk_speed": "Walking speed (hold, then mouse wheel)",
