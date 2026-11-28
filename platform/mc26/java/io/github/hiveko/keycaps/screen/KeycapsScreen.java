@@ -395,7 +395,7 @@ public class KeycapsScreen extends Screen {
         if (e == null) return;
         // what moving the mouse does, in the gap under the frame
         String caption = Labels.keyLabel(KeyboardShape.MOVE) + ": "
-                + (e.layer() != view ? shortLayer(e.layer()) + " " : "") + Labels.caption(e);
+                + captionFor(e, view);
         float fs = functionScale();
         int maxW = (int) ((x1 - x0) / fs);
         Compat.push(g);
@@ -471,7 +471,7 @@ public class KeycapsScreen extends Screen {
             lit = first != null;
             if (first == null && !mine.isEmpty()) first = mine.get(0);
             if (first != null) {
-                caption = (first.layer() != view ? shortLayer(first.layer()) + " " : "") + Labels.caption(first);
+                caption = captionFor(first, view);
                 if (distinctIds(mine) > 1) caption = caption + " +" + (distinctIds(mine) - 1);
             }
             if (lit) {
@@ -488,17 +488,17 @@ public class KeycapsScreen extends Screen {
             fill = 0xA0262B31;
             textColor = TEXT_DIM;
             lit = false;
-            caption = Labels.caption(here.get(0));
+            caption = captionFor(here.get(0), view);
             if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
         } else if (!here.isEmpty()) {
             fill = (Groups.color(here.get(0).group()) & 0x00FFFFFF) | 0xD8000000;
-            caption = Labels.caption(here.get(0));
+            caption = captionFor(here.get(0), view);
             if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
         } else if (!conflictsOnly && view == Layer.NORMAL && hasOtherLayers(c.key())) {
             fill = 0xA0262B31;
             textColor = TEXT_DIM;
             Entry first = firstOtherLayer(c.key());
-            caption = shortLayer(first.layer()) + " " + Labels.caption(first);
+            caption = captionFor(first, view);
         } else {
             fill = 0x80181C21;
             textColor = TEXT_FAINT;
@@ -699,6 +699,39 @@ public class KeycapsScreen extends Screen {
         conflictsButton.active = n > 0 || conflictsOnly;
     }
 
+    /**
+     * The right-hand modifier an action needs, when only that one works: "AltGr" (its own name on the keyboard),
+     * else "R. Alt" / "R. Ctrl" / "R. Shift". Null for the left key or either side (shown as just "Alt").
+     */
+    private static String rightSide(Entry e) {
+        if (e.side() == null || !e.side().contains(".right.")) return null;
+        String right = Labels.keyLabel(e.side());
+        String left = Labels.keyLabel(e.side().replace(".right.", ".left."));
+        return right.equals(left) ? Component.translatable("keycaps.side.right", right).getString() : right;
+    }
+
+    /** "Alt:" before an action of another layer, "R. Alt:" / "AltGr:" when only the right key works. */
+    private String shortFor(Entry e) {
+        String right = rightSide(e);
+        return right != null ? right + ":" : shortLayer(e.layer());
+    }
+
+    /**
+     * An action's caption on a key: with "Alt:" when it is from another layer, and with "R. Alt:" / "AltGr:"
+     * when only the right key works and that side is not the one held.
+     */
+    private String captionFor(Entry e, Layer view) {
+        if (e.layer() != view) return shortFor(e) + " " + Labels.caption(e);
+        String right = rightSide(e);
+        return right != null && heldSide() == null ? right + ": " + Labels.caption(e) : Labels.caption(e);
+    }
+
+    /** "Alt + " before an action in the hover text, "R. Alt + " / "AltGr + " when only the right key works. */
+    private Component prefixFor(Entry e, Layer l) {
+        String right = rightSide(e);
+        return right != null ? Component.literal(right + " + ") : prefix(l);
+    }
+
     private String shortLayer(Layer l) {
         if (l == Layer.CTRL) return "Ctrl:";
         if (l == Layer.ALT) return "Alt:";
@@ -738,7 +771,7 @@ public class KeycapsScreen extends Screen {
             for (Layer l : layers) {
                 if (hidden(l, view()) || (view() != Layer.NORMAL && l != view())) continue;
                 for (Entry e : k.getValue().getOrDefault(l, List.of())) {
-                    out.add(Component.empty().append(prefix(l)).append(Labels.keyName(k.getKey())).append(": ")
+                    out.add(Component.empty().append(prefixFor(e, l)).append(Labels.keyName(k.getKey())).append(": ")
                             .append(e.name()).append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY)));
                 }
             }
@@ -835,7 +868,7 @@ public class KeycapsScreen extends Screen {
             for (Entry e : list) {
                 if (filterGroup != null && !e.group().equals(filterGroup)) continue;
                 any = true;
-                MutableComponent line = Component.empty().append(prefix(l)).append(e.name().copy());
+                MutableComponent line = Component.empty().append(prefixFor(e, l)).append(e.name().copy());
                 line = line.withStyle(clash.contains(e.id()) ? ChatFormatting.RED
                         : e.when().contains(Situations.OFF) ? ChatFormatting.GRAY : ChatFormatting.WHITE);
                 line.append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY));

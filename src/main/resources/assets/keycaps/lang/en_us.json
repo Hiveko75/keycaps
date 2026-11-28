@@ -7,6 +7,7 @@
   "keycaps.layer.shift": "Shift +",
   "keycaps.layer.f3": "%s +",
   "keycaps.layer.hold": "%s +",
+  "keycaps.side.right": "R. %s",
   "keycaps.button.conflicts": "Conflicts: %s",
   "keycaps.button.smart": "Smart: %s",
   "keycaps.button.caption": "Text on keys: %s%%",

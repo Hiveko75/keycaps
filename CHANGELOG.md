@@ -37,6 +37,9 @@ First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
 - **Keyboard: Auto** on Windows follows the keyboard layout in use (Hungarian → ISO with the Í key, US → ANSI),
   whatever the game's language; elsewhere as before. Resource pack variants of a language (Colourful
   Containers' "en_us-showtext") count as that language.
+- **Right-hand modifiers:** an action that only works with the right Alt, Ctrl or Shift says so on the key and
+  in the hover text: "AltGr" on keyboards that call it that (Hungarian), else "R. Alt" ("J. Alt" in
+  Hungarian); left-hand and either-side actions keep plain "Alt".
 - **Layers:** tabs for Ctrl +, Alt +, Shift + (when used) and the debug key (F3 +); with no tab selected the
   map shows the keys without a modifier, and clicking the selected tab again goes back there. Holding the
   real Ctrl, Alt, Shift or F3 key shows that layer; holding the left or the right one shows only the actions
