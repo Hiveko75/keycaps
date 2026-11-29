@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (not released yet)
+## 1.0.0
 
 First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
 
