@@ -17,14 +17,18 @@ import org.slf4j.LoggerFactory;
  * modifiers of Multi Key Bindings and malilib hotkeys (MiniHUD, Tweakeroo, Litematica, …), with layers
  * for Ctrl, Alt, Shift and F3 combinations and key labels that follow the player's keyboard layout.
  *
- * <p>Opens with its own key (Home by default) in game, on the title screen and on the pause screen, and from
- * other mods through {@link KeycapsApi#open}.
+ * <p>Opens with its own key (Home by default) in game, on the title screen, the pause screen and Vanilla Finest's
+ * setup screen, and from other mods through {@link KeycapsApi#open}.
  */
 public class Keycaps implements ClientModInitializer {
     public static final String MOD_ID = "keycaps";
     public static final Logger LOGGER = LoggerFactory.getLogger("Keycaps");
 
     public static KeyMapping openKey;
+
+    /** Other mods' screens where the open key works too (by class name, so those mods stay optional). */
+    private static final java.util.Set<String> OPEN_ON = java.util.Set.of(
+            "io.github.hiveko.vanillafinest.helper.setup.SetupScreen");
 
     @Override
     public void onInitializeClient() {
@@ -38,11 +42,15 @@ public class Keycaps implements ClientModInitializer {
             }
         });
 
-        // Title and pause screens don't tick key mappings, so the key is checked there directly.
+        // Title and pause screens (and Vanilla Finest's setup screen, which points players to this key) don't tick
+        // key mappings, so the key is checked there directly; not while a text field has the focus (Home moves
+        // its cursor there).
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
-            if (screen instanceof TitleScreen || screen instanceof PauseScreen) {
+            if (screen instanceof TitleScreen || screen instanceof PauseScreen || OPEN_ON.contains(screen.getClass().getName())) {
                 Compat.afterKeyPress(screen, openKey, s -> {
-                    if (Compat.screen() == s) KeycapsApi.open(s);
+                    if (Compat.screen() == s && !(s.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
+                        KeycapsApi.open(s);
+                    }
                 });
             }
         });
