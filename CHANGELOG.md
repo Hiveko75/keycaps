@@ -4,6 +4,7 @@
 
 - **Vanilla Finest's setup screen:** the open key (Home) opens the keyboard map there too, like on the title and
   pause screens; closing the map goes back to the setup screen. Not while a text field has the focus.
+- **Tip line** sits halfway between the legend and the buttons at the bottom.
 
 ## 1.0.1
 

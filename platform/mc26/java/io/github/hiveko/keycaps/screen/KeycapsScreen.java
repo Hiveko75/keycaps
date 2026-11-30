@@ -170,7 +170,9 @@ public class KeycapsScreen extends Screen {
         kbY = py + 38 + Math.max(0, (areaH + tipH + 46 - 24 - 4 - blockH) / 2);
         elsewhereY = kbY + kbH + 3;
         legendY = elsewhereY + 11;
-        tipY = legendY + 22;
+        // the tip line halfway between the legend (two rows at most) and the footer buttons
+        int legendBottom = legendY + 19, footerTop = py + ph - 24;
+        tipY = legendBottom + Math.max(2, (footerTop - legendBottom - 9) / 2);
 
         // footer: keyboard shape, Key Binds, conflicts, smart check, caption size, Done
         int by = py + ph - 24;
