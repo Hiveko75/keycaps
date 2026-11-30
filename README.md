@@ -49,6 +49,27 @@ Press **Home** (changeable in Key Binds) in game, on the title screen or on the 
   `io.github.hiveko.keycaps.KeycapsApi.open(Screen parent)` (call it through reflection to keep Keycaps
   optional).
 - Action names on the keys in small text (50% of normal by default; slider on the screen).
+- **Tips:** one line under the legend, a different tip each time the map opens; ◀ ▶ (or clicking the tip) go
+  through them, and hovering a tip lights up its keys on the keyboard. Keycaps' own tips explain the map
+  (`keycaps.tip.1`, `keycaps.tip.2`, … in the language file). A modpack adds its own in
+  `config/keycaps/tips.json`, shown before Keycaps' own:
+  ```json
+  {
+    "builtin": true,
+    "tips": [
+      {"en_us": "{key:iris.keybind.toggleShaders}: shaders on or off.", "hu_hu": "{key:iris.keybind.toggleShaders}: shaderek be/ki."},
+      {"en_us": "{key:key.crawl|multi.key.crawl}: crawl.", "mods": ["crawl"]}
+    ]
+  }
+  ```
+  Each tip in the game's language, else in `en_us`. `{key:<id>}` is the action's key as the map shows it
+  ("Ctrl + F12"; ids as on the map: a key binding's name, `<mod>:<hotkey>` for malilib, the `fixed` ids of
+  `situations.json`, `multi.<action>` for Multi Key Bindings' extra bindings); `{key:a|b}` lists the keys of
+  all of them ("Z or Y"). A tip is left out while one of its actions has no key (unbound, mod missing,
+  switched off) or a mod in `mods` is not loaded; `"builtin": false` leaves out Keycaps' own tips.
+- **Tabs and legend say they can be clicked:** each tab's tooltip says what it shows ("Ctrl + key
+  combinations. Click to show them, or just hold Ctrl."; for B + … the mod it belongs to), and a hovered
+  legend entry is underlined.
 - Colour groups: `groups.json` in the jar; a copy in `config/keycaps/groups.json` replaces it. Keyboard
   shape (`keyboardShape`: `auto`, `ansi`, `iso`), text size (`captionSize`, percent), `smartConflicts`
   and `notConflicts`: `config/keycaps.json`, or the buttons, slider and right-click on the screen.

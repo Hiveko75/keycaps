@@ -73,6 +73,18 @@ public class KeycapsScreen extends Screen {
     private PairsPopup popup;
     private final List<LegendHit> legendHits = new ArrayList<>();
     private String hoveredLegend;
+    /** The tip line under the legend ({@link Tips}): where this opening starts, and the arrows' steps since. */
+    private List<Tips.Tip> tips = List.of();
+    private final int tipStart = Tips.nextStart();
+    private int tipOffset, tipY;
+    /** Where the last frame drew the tip text and its arrows (-1: not drawn), for hovering and clicks. */
+    private int tipX0 = -1, tipX1 = -1, prevX = -1, nextX = -1;
+    private boolean tipCut;
+    /** The keys of the hovered tip, lit up on the keyboard. */
+    private Set<String> tipKeys = Set.of();
+    private static final int TIP_LIGHT = 0xFFFFD84A;
+    private static final List<String> MODIFIER_KEYS = List.of("key.keyboard.left.control", "key.keyboard.right.control",
+            "key.keyboard.left.alt", "key.keyboard.right.alt", "key.keyboard.left.shift", "key.keyboard.right.shift");
 
     private record LegendHit(int x0, int y0, int x1, int y1, String id) {
         boolean contains(double mx, double my) {
@@ -98,6 +110,7 @@ public class KeycapsScreen extends Screen {
             byKey.computeIfAbsent(e.key(), k -> new HashMap<>())
                     .computeIfAbsent(e.layer(), l -> new ArrayList<>()).add(e);
         }
+        tips = Tips.load(this::tipKeysOf);
         Set<Layer> used = new LinkedHashSet<>();
         for (Entry e : entries) used.add(e.layer());
         layers = new ArrayList<>(List.of(Layer.NORMAL, Layer.CTRL, Layer.ALT));
@@ -115,7 +128,8 @@ public class KeycapsScreen extends Screen {
         ph = height - 2 * MARGIN >= 220 ? height - 2 * MARGIN : height - 8;
 
         // keyboard size: with the numeric keypad when its keys stay big enough
-        int areaW = pw - 12, areaH = ph - 38 - 46;
+        int tipH = tips.isEmpty() ? 0 : 12; // the tip line under the legend
+        int areaW = pw - 12, areaH = ph - 38 - 46 - tipH;
         boolean numpad = unitFor(areaW, areaH, true) >= MIN_UNIT_NUMPAD;
         unit = Math.min(MAX_UNIT, unitFor(areaW, areaH, numpad));
         float kbWidth = KeyboardShape.width(numpad);
@@ -123,8 +137,8 @@ public class KeycapsScreen extends Screen {
         if (unit == MAX_UNIT) {
             // very large screens: the window hugs the keyboard instead of growing further
             pw = Math.min(pw, kbW + 12);
-            ph = Math.min(ph, kbH + 38 + 46 + 12);
-            areaH = ph - 38 - 46;
+            ph = Math.min(ph, kbH + 38 + 46 + 12 + tipH);
+            areaH = ph - 38 - 46 - tipH;
         }
         px = (width - pw) / 2;
         py = (height - ph) / 2;
@@ -150,12 +164,13 @@ public class KeycapsScreen extends Screen {
         }
         updateTabs();
 
-        // keyboard, with the "Elsewhere" line and the legend under it, centred between the tabs and the footer
-        int blockH = kbH + 3 + 11 + 19; // keyboard, "Elsewhere", legend (up to two rows)
+        // keyboard, with the "Elsewhere" line, the legend and the tip under it, centred between the tabs and the footer
+        int blockH = kbH + 3 + 11 + 19 + tipH; // keyboard, "Elsewhere", legend (up to two rows), tip
         kbX = px + (pw - kbW) / 2;
-        kbY = py + 38 + Math.max(0, (areaH + 46 - 24 - 4 - blockH) / 2);
+        kbY = py + 38 + Math.max(0, (areaH + tipH + 46 - 24 - 4 - blockH) / 2);
         elsewhereY = kbY + kbH + 3;
         legendY = elsewhereY + 11;
+        tipY = legendY + 22;
 
         // footer: keyboard shape, Key Binds, conflicts, smart check, caption size, Done
         int by = py + ph - 24;
@@ -237,8 +252,24 @@ public class KeycapsScreen extends Screen {
             boolean on = t.getKey() == selected;
             if (on) label = label.withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE);
             t.getValue().setMessage(label);
-            t.getValue().setTooltip(on ? Tooltip.create(Component.translatable("keycaps.tooltip.layer.off")) : null);
+            t.getValue().setTooltip(Tooltip.create(on ? Component.translatable("keycaps.tooltip.layer.off") : layerTooltip(t.getKey())));
         }
+    }
+
+    /** What a tab shows and that it is clicked: "Ctrl + key combinations. Click to show them, or just hold Ctrl." */
+    private Component layerTooltip(Layer l) {
+        if (l == Layer.F3) {
+            Component key = Compat.debugModifierKey().getDisplayName();
+            return Component.translatable("keycaps.tooltip.layer.debug", key, key);
+        }
+        if (l.isHold()) {
+            // whose combinations these are: the mods of the actions on this layer ("Litematica")
+            Set<String> mods = new LinkedHashSet<>();
+            for (Entry e : entries) if (e.layer() == l) mods.add(e.source().getString());
+            return Component.translatable("keycaps.tooltip.layer.hold", Labels.keyName(l.holdKey), String.join(", ", mods));
+        }
+        String name = l == Layer.CTRL ? "Ctrl" : l == Layer.ALT ? "Alt" : "Shift";
+        return Component.translatable("keycaps.tooltip.layer.modifier", name, name);
     }
 
     private static Component smartLabel() {
@@ -326,6 +357,10 @@ public class KeycapsScreen extends Screen {
             mouseX = -1000;
             mouseY = -1000;
         }
+        // a hovered tip lights up its keys (the tip's place is from the last frame)
+        boolean overTip = !tips.isEmpty() && tipX0 >= 0 && mouseY >= tipY - 1 && mouseY < tipY + 9
+                && mouseX >= tipX0 && mouseX < tipX1;
+        tipKeys = overTip ? currentTip().keys() : Set.of();
         hoveredKey = null;
         for (KeyboardShape.Cap c : caps) {
             int x0 = kbX + Math.round(c.x() * unit), y0 = kbY + Math.round(c.y() * unit);
@@ -341,10 +376,15 @@ public class KeycapsScreen extends Screen {
             if (second) y0 -= 1;
             int fill = drawCap(g, c, x0, y0, x1, y1, view, c.key().equals(hoveredKey), labelScale, !second);
             if (second) g.fill(x0 + 1, y0 - 1, x1 - 1, y0 + 1, fill); // no line between the two parts: one key
+            if (tipKeys.contains(c.key())) {
+                g.outline(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2, TIP_LIGHT);
+                g.outline(x0, y0, x1 - x0, y1 - y0, TIP_LIGHT);
+            }
         }
         drawMouseFrame(g, view, mouseX, mouseY);
         drawElsewhere(g, view, mouseX, mouseY, cs);
         drawLegend(g, view, cs, mouseX, mouseY);
+        drawTip(g, mouseX, mouseY);
         updateConflictsButton(view);
 
         super.extractRenderState(g, mouseX, mouseY, partialTick);
@@ -355,6 +395,8 @@ public class KeycapsScreen extends Screen {
             Compat.tooltip(g, font, keyTooltip(hoveredKey), mouseX, mouseY);
         } else if (hoveredElsewhere) {
             Compat.tooltip(g, font, elsewhereTooltip(), mouseX, mouseY);
+        } else if (overTip && tipCut) {
+            Compat.tooltip(g, font, wrap(currentTip().plain(), 220), mouseX, mouseY);
         } else if (hoveredLegend != null) {
             Compat.tooltip(g, font, List.of(
                     Component.translatable("keycaps.group." + hoveredLegend).withStyle(ChatFormatting.WHITE),
@@ -385,9 +427,9 @@ public class KeycapsScreen extends Screen {
         Entry e = shownEntry(KeyboardShape.MOVE, view);
         boolean active = e != null && !e.when().contains(Situations.OFF);
         boolean conflict = isConflict(KeyboardShape.MOVE, view);
-        int color = hover ? 0xFFFFFFFF : conflict && e != null ? 0xFFE0453A
+        int color = hover ? 0xFFFFFFFF : tipKeys.contains(KeyboardShape.MOVE) ? TIP_LIGHT : conflict && e != null ? 0xFFE0453A
                 : active ? (Groups.color(e.group()) | 0xFF000000) : 0x60FFFFFF;
-        int w = active || hover ? 2 : 1;
+        int w = active || hover || tipKeys.contains(KeyboardShape.MOVE) ? 2 : 1;
         g.fill(x0, y0, x1, y0 + w, color);
         g.fill(x0, y1 - w, x1, y1, color);
         g.fill(x0, y0, x0 + w, y1, color);
@@ -839,20 +881,125 @@ public class KeycapsScreen extends Screen {
             Component name = Component.translatable("keycaps.group." + id);
             boolean chosen = id.equals(filterGroup);
             boolean faded = filterGroup != null && !chosen;
+            LegendHit hit = new LegendHit(x - 1, y - 1, x + widths[i] + 1, y + 9, id);
+            legendHits.add(hit);
+            // hovered: underlined and bright like a link, so it reads as something to click
+            boolean hovered = hit.contains(mouseX, mouseY);
+            if (hovered) hoveredLegend = id;
             int color = Groups.color(id);
-            g.fill(x, y + 1, x + 6, y + 7, faded ? (color & 0x00FFFFFF) | 0x60000000 : color);
-            if (chosen) g.outline(x - 1, y, 8, 8, 0xFFFFFFFF);
+            g.fill(x, y + 1, x + 6, y + 7, faded && !hovered ? (color & 0x00FFFFFF) | 0x60000000 : color);
+            if (chosen || hovered) g.outline(x - 1, y, 8, 8, chosen ? 0xFFFFFFFF : 0xB0FFFFFF);
             Compat.push(g);
             Compat.translate(g, x + 8, y + 1);
             Compat.scale(g, cs);
-            g.text(font, chosen ? name.copy().withStyle(ChatFormatting.UNDERLINE) : name, 0, 0,
-                    chosen ? TEXT : faded ? TEXT_FAINT : TEXT_DIM, false);
+            g.text(font, chosen || hovered ? name.copy().withStyle(ChatFormatting.UNDERLINE) : name, 0, 0,
+                    chosen || hovered ? TEXT : faded ? TEXT_FAINT : TEXT_DIM, false);
             Compat.pop(g);
-            LegendHit hit = new LegendHit(x - 1, y - 1, x + widths[i] + 1, y + 9, id);
-            legendHits.add(hit);
-            if (hit.contains(mouseX, mouseY)) hoveredLegend = id;
             x += widths[i] + gap;
         }
+    }
+
+    private Tips.Tip currentTip() {
+        return tips.get(Math.floorMod(tipStart + tipOffset, tips.size()));
+    }
+
+    /**
+     * One line under the legend: "Tip: …" with the keys in white, ◀ ▶ around it when there are more tips. Hovering
+     * it lights up its keys (yellow frames); clicking it or ▶ shows the next tip, ◀ the one before.
+     */
+    private void drawTip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        tipX0 = tipX1 = prevX = nextX = -1;
+        tipCut = false;
+        if (tips.isEmpty()) return;
+        Tips.Tip tip = currentTip();
+        boolean arrows = tips.size() > 1;
+        String label = Component.translatable("keycaps.tip.label").getString() + " ";
+        int arrowW = Math.max(font.width("◀"), font.width("▶"));
+        int maxW = pw - 12 - (arrows ? 2 * (arrowW + 6) : 0);
+        int textW = font.width(label);
+        for (Tips.Part p : tip.parts()) textW += font.width(p.text());
+        int lineW = Math.min(maxW, textW);
+        int x = px + 6 + (pw - 12 - lineW) / 2;
+        tipX0 = x;
+        tipX1 = x + lineW;
+        boolean over = popup == null && mouseY >= tipY - 1 && mouseY < tipY + 9 && mouseX >= tipX0 && mouseX < tipX1;
+        g.text(font, label, x, tipY, 0xFFE8C34A, false);
+        x += font.width(label);
+        for (Tips.Part p : tip.parts()) {
+            int color = p.key() ? (over ? TIP_LIGHT : TEXT) : (over ? 0xFFC8CED5 : TEXT_DIM);
+            int w = font.width(p.text());
+            if (x + w > tipX1) {
+                // too long for the window: cut, the whole tip shows when hovered
+                g.text(font, ellipsize(p.text(), Math.max(0, tipX1 - x)), x, tipY, color, false);
+                tipCut = true;
+                break;
+            }
+            g.text(font, p.text(), x, tipY, color, false);
+            x += w;
+        }
+        if (!arrows) return;
+        prevX = tipX0 - 6 - arrowW;
+        nextX = tipX1 + 6;
+        g.text(font, "◀", prevX, tipY, overArrow(prevX, arrowW, mouseX, mouseY) ? TEXT : TEXT_DIM, false);
+        g.text(font, "▶", nextX, tipY, overArrow(nextX, arrowW, mouseX, mouseY) ? TEXT : TEXT_DIM, false);
+    }
+
+    private boolean overArrow(int x, int w, double mouseX, double mouseY) {
+        return popup == null && x >= 0 && mouseX >= x - 3 && mouseX < x + w + 3 && mouseY >= tipY - 2 && mouseY < tipY + 10;
+    }
+
+    /** A tip's {key:<id>}: the action's keys as shown ("Ctrl + F12"), or null when it has none now. */
+    private Tips.Resolved tipKeysOf(String id) {
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        Set<String> keys = new HashSet<>();
+        for (Entry e : entries) {
+            if (!e.id().equals(id) || e.when().contains(Situations.OFF)) continue;
+            names.add(Component.empty().append(prefixFor(e, e.layer())).append(Labels.keyName(e.key())).getString());
+            keys.add(e.key());
+            keys.addAll(modifierKeysOf(e));
+        }
+        return names.isEmpty() ? null : new Tips.Resolved(String.join(Component.translatable("keycaps.tip.or").getString(), names), keys);
+    }
+
+    /** The keys held for an action besides its own key: its layer's modifier (or the side it needs) and "also". */
+    private static Set<String> modifierKeysOf(Entry e) {
+        Set<String> out = new HashSet<>();
+        Layer l = e.layer();
+        if (l == Layer.CTRL || l == Layer.ALT || l == Layer.SHIFT) {
+            if (e.side() != null) out.add(e.side());
+            else for (String m : MODIFIER_KEYS) if (Layer.ofModifier(m) == l) out.add(m);
+        } else if (l == Layer.F3) {
+            out.add(Compat.debugModifierKey().getName());
+        } else if (l.isHold()) {
+            out.add(l.holdKey);
+        }
+        if (e.also() != null) {
+            for (String part : e.also().split(" \\+ ")) {
+                for (String m : MODIFIER_KEYS) {
+                    if (InputConstants.getKey(m).getDisplayName().getString().equals(part.trim())) out.add(m);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Plain text in lines of at most {@code width} pixels, for a tooltip. */
+    private List<Component> wrap(String text, int width) {
+        List<Component> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String next = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && font.width(next) > width) {
+                out.add(Component.literal(line.toString()));
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(next);
+            }
+        }
+        if (!line.isEmpty()) out.add(Component.literal(line.toString()));
+        return out;
     }
 
     private Component prefix(Layer l) {
@@ -1015,6 +1162,20 @@ public class KeycapsScreen extends Screen {
             return true;
         }
         if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && !tips.isEmpty()) {
+            // the tip line: ◀ the tip before, ▶ or the tip itself the next one
+            int arrowW = Math.max(font.width("◀"), font.width("▶"));
+            int step = 0;
+            if (overArrow(prevX, arrowW, event.x(), event.y())) step = -1;
+            else if (overArrow(nextX, arrowW, event.x(), event.y())) step = 1;
+            else if (tipX0 >= 0 && event.y() >= tipY - 1 && event.y() < tipY + 9 && event.x() >= tipX0 && event.x() < tipX1) step = 1;
+            if (step != 0) {
+                tipOffset += step;
+                minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                        net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                return true;
+            }
+        }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (LegendHit hit : legendHits) {
                 if (!hit.contains(event.x(), event.y())) continue;

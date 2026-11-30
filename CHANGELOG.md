@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Tips** under the legend: one at a time, a different one each time the map opens, ◀ ▶ (or a click on
+  the tip) for the next and previous. Hovering a tip lights up its keys on the keyboard (yellow frames), and a
+  tip too long for the window shows in full when hovered. Keycaps' own six tips explain the map (colour filter,
+  modifier tabs, hover text, clicking a key, red conflicts and right-click, the open key); a modpack adds its
+  own in `config/keycaps/tips.json` with `{key:<id>}` names that follow the player's bindings (see README).
+  In English and Hungarian.
+- **Tab tooltips:** every modifier tab says what it shows and that it can be clicked ("Ctrl + key
+  combinations. Click to show them, or just hold Ctrl."); the B + … tabs name the mod whose combinations they
+  are. A hovered legend entry is underlined and bright, so it reads as clickable (its tooltip was already
+  there).
+
 ## 1.0.0
 
 First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
