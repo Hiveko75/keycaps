@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1
 
 - **Tips** under the legend: one at a time, a different one each time the map opens, ◀ ▶ (or a click on
   the tip) for the next and previous. Hovering a tip lights up its keys on the keyboard (yellow frames), and a
