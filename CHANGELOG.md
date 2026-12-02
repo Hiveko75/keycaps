@@ -1,29 +1,11 @@
 # Changelog
 
-## 1.0.2
-
-- **Vanilla Finest's setup screen:** the open key (Home) opens the keyboard map there too, like on the title and
-  pause screens; closing the map goes back to the setup screen. Not while a text field has the focus.
-- **Tip line** sits halfway between the legend and the buttons at the bottom.
-
-## 1.0.1
-
-- **Tips** under the legend: one at a time, a different one each time the map opens, ◀ ▶ (or a click on
-  the tip) for the next and previous. Hovering a tip lights up its keys on the keyboard (yellow frames), and a
-  tip too long for the window shows in full when hovered. Keycaps' own six tips explain the map (colour filter,
-  modifier tabs, hover text, clicking a key, red conflicts and right-click, the open key); a modpack adds its
-  own in `config/keycaps/tips.json` with `{key:<id>}` names that follow the player's bindings (see README).
-  In English and Hungarian.
-- **Tab tooltips:** every modifier tab says what it shows and that it can be clicked ("Ctrl + key
-  combinations. Click to show them, or just hold Ctrl."); the B + … tabs name the mod whose combinations they
-  are. A hovered legend entry is underlined and bright, so it reads as clickable (its tooltip was already
-  there).
-
 ## 1.0.0
 
 First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
 
-- **Keyboard map** (key: Home, which also closes it; also on the title and pause screens): a full keyboard
+- **Keyboard map** (key: Home, which also closes it; also on the title and pause screens, and on Vanilla Finest's
+  setup screen, where closing the map goes back to it; not while a text field has the focus): a full keyboard
   with the numeric keypad and the three mouse buttons, in a window that fills the screen with a margin
   (like Better Advancements; the keypad is left out when the window is too small for it). Every bound
   key is coloured by group, with a short caption on it and everything on it in the hover text with the
@@ -137,4 +119,13 @@ First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
   own settings on its hotkeys tab; coming back refreshes the map. Pressing the open key again closes the map.
 - Colour groups and their rules are in `groups.json`; copy it to `config/keycaps/groups.json` to change
   them. Short captions are in the language files (`keycaps.short.<action>`). English and Hungarian.
+- **Tips** between the legend and the buttons at the bottom: one at a time, a different one each time the map
+  opens, ◀ ▶ (or a click on the tip) for the next and previous. Hovering a tip lights up its keys on the keyboard
+  (yellow frames), and a tip too long for the window shows in full when hovered. Keycaps' own six tips explain
+  the map (colour filter, modifier tabs, hover text, clicking a key, red conflicts and right-click, the open
+  key); a modpack adds its own in `config/keycaps/tips.json` with `{key:<id>}` names that follow the player's
+  bindings (see README). In English and Hungarian.
+- **Tab tooltips:** every modifier tab says what it shows and that it can be clicked ("Ctrl + key
+  combinations. Click to show them, or just hold Ctrl."); the B + … tabs name the mod whose combinations they
+  are. A hovered legend entry is underlined and bright, so it reads as clickable.
 - For other mods: `io.github.hiveko.keycaps.KeycapsApi.open(Screen parent)`.
