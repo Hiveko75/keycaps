@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1
 
 - **Key labels after a keyboard layout change** (26.2, 26.1.2, 1.21.11, 1.21.1): when the keyboard layout is
   changed in the system while the game runs (for example from Hungarian to English), the letters on the keys now
