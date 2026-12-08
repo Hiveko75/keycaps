@@ -7,7 +7,7 @@ on:
     inputs:
       targets:
         description: 'Minecraft versions to build (JSON list)'
-        default: '["26.3", "26.2", "26.1.2", "1.21.11", "1.21.1"]'
+        default: '["26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.1"]'
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(inputs.targets || '["26.3", "26.2", "26.1.2", "1.21.11", "1.21.1"]') }}
+        target: ${{ fromJSON(inputs.targets || '["26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.1"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Setup JDK 21 and 25

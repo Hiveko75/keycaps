@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Minecraft 26.4:** new jar `keycaps-*+mc26.4.jar`, the same as the 26.3 one (26.4 has the same key names). Changed
+  for 26.4 only: the screen draws with the new one-argument `extractRenderState`, and the click sound uses
+  `forUI(sound)`, which plays at the same pitch and volume as before.
+
 ## 1.0.2
 
 - **No crash on the keypad's decimal point** (26.2, 26.1.2, 1.21.11, 1.21.1): moving the mouse over the "." key

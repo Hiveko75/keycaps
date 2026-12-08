@@ -1,0 +1,7 @@
+# Lines of platform/mc26/java that 26.4 needs written differently. build.gradle copies platform/mc26/java
+# through these replacements (old => new, plain text, in this order) when this file exists.
+# 26.4: screens draw with only the GuiGraphicsExtractor; mouse position and partial tick come from it.
+public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) { => public void extractRenderState(GuiGraphicsExtractor g) { int mouseX = g.mouseX(), mouseY = g.mouseY(); float partialTick = g.partialTicks();
+super.extractRenderState(g, mouseX, mouseY, partialTick); => super.extractRenderState(g);
+# 26.4: forUI(Holder, pitch) is gone; forUI(Holder) plays at pitch 1.0 and volume 0.25, as forUI(Holder, 1.0F) did.
+net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F)); => net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK));
