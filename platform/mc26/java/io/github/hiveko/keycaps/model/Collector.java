@@ -172,7 +172,7 @@ public final class Collector {
                 // an F3 combination with one more key held (Language Reload: F3 + Shift + J)
                 String added = Situations.addedModifier(rule);
                 Component held = added == null ? null
-                        : Component.translatable("keycaps.note.hold", InputConstants.getKey(added).getDisplayName());
+                        : Component.translatable("keycaps.note.hold", io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(added)));
                 out.add(new Entry(Layer.F3, key, f.id(), name, source, group, join(held, note), when));
             } else {
                 addWithModifiers(out, key, withAdded(mkb.modifiers(f.with()), rule), f.id(), name, source, group, when, note);
@@ -232,7 +232,7 @@ public final class Collector {
             StringBuilder held = new StringBuilder();
             for (int i = 0; i < other.size(); i++) {
                 if (i > 0) held.append(" + ");
-                held.append(InputConstants.getKey(other.get(i)).getDisplayName().getString());
+                held.append(io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(other.get(i))).getString());
             }
             also = held.toString();
         }

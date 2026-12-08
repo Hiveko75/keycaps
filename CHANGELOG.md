@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Key labels after a keyboard layout change** (26.2, 26.1.2, 1.21.11, 1.21.1): when the keyboard layout is
+  changed in the system while the game runs (for example from Hungarian to English), the letters on the keys now
+  follow it. Minecraft works out a key's name once and keeps it, so the map kept showing the old layout until
+  the game was restarted; Keycaps now asks GLFW for the name each time, as the game itself does. The 26.3 jar
+  is unchanged.
+
 ## 1.0.0
 
 First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.

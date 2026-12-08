@@ -90,6 +90,25 @@ public final class Compat {
         return o.keyDebugOverlay;
     }
 
+    /**
+     * The name of a key as the keyboard layout in use shows it. Minecraft works a key's name out once and keeps
+     * it (InputConstants.Key, Suppliers.memoize), so after the keyboard layout is changed in the system its key
+     * names stay those of the old layout; here GLFW is asked again each time, the same way the game asks it.
+     */
+    public static Component keyDisplayName(InputConstants.Key key) {
+        String name = key.getName();
+        if (key.getType() == InputConstants.Type.KEYSYM) {
+            if ("key.keyboard.unknown".equals(name)) return Component.translatable(name);
+            String s = org.lwjgl.glfw.GLFW.glfwGetKeyName(key.getValue(), -1);
+            return s != null ? Component.literal(s.toUpperCase(java.util.Locale.ROOT)) : Component.translatable(name);
+        }
+        if (key.getType() == InputConstants.Type.SCANCODE) {
+            String s = org.lwjgl.glfw.GLFW.glfwGetKeyName(-1, key.getValue());
+            return s != null ? Component.literal(s) : Component.translatable(name);
+        }
+        return key.getDisplayName();
+    }
+
     public static InputConstants.Key debugModifierKey() {
         return KeyMappingHelper.getBoundKeyOf(Minecraft.getInstance().options.keyDebugModifier);
     }

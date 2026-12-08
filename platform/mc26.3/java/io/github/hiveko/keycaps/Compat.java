@@ -86,6 +86,11 @@ public final class Compat {
         return o.keyDebugOverlay;
     }
 
+    /** The name of a key as the keyboard layout in use shows it (26.3: the game's own name). */
+    public static Component keyDisplayName(InputConstants.Key key) {
+        return key.getDisplayName();
+    }
+
     public static InputConstants.Key debugModifierKey() {
         return KeyMappingHelper.getBoundKeyOf(Minecraft.getInstance().options.keyDebugModifier);
     }

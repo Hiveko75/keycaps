@@ -261,7 +261,7 @@ public class KeycapsScreen extends Screen {
     /** What a tab shows and that it is clicked: "Ctrl + key combinations. Click to show them, or just hold Ctrl." */
     private Component layerTooltip(Layer l) {
         if (l == Layer.F3) {
-            Component key = Compat.debugModifierKey().getDisplayName();
+            Component key = Compat.keyDisplayName(Compat.debugModifierKey());
             return Component.translatable("keycaps.tooltip.layer.debug", key, key);
         }
         if (l.isHold()) {
@@ -296,7 +296,7 @@ public class KeycapsScreen extends Screen {
             return Component.translatable(l.translationKey, Labels.keyLabel(l.holdKey));
         }
         if (l == Layer.F3) {
-            return Component.translatable(l.translationKey, Compat.debugModifierKey().getDisplayName());
+            return Component.translatable(l.translationKey, Compat.keyDisplayName(Compat.debugModifierKey()));
         }
         return Component.translatable(l.translationKey);
     }
@@ -790,7 +790,7 @@ public class KeycapsScreen extends Screen {
         if (l == Layer.CTRL) return "Ctrl:";
         if (l == Layer.ALT) return "Alt:";
         if (l == Layer.SHIFT) return "Shift:";
-        if (l == Layer.F3) return Compat.debugModifierKey().getDisplayName().getString() + ":";
+        if (l == Layer.F3) return Compat.keyDisplayName(Compat.debugModifierKey()).getString() + ":";
         if (l.isHold()) return Labels.keyLabel(l.holdKey) + ":";
         return "";
     }
@@ -978,7 +978,7 @@ public class KeycapsScreen extends Screen {
         if (e.also() != null) {
             for (String part : e.also().split(" \\+ ")) {
                 for (String m : MODIFIER_KEYS) {
-                    if (InputConstants.getKey(m).getDisplayName().getString().equals(part.trim())) out.add(m);
+                    if (Compat.keyDisplayName(InputConstants.getKey(m)).getString().equals(part.trim())) out.add(m);
                 }
             }
         }

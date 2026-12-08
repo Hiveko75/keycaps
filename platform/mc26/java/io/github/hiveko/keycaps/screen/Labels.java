@@ -21,7 +21,7 @@ final class Labels {
         String k = "keycaps.cap." + keyName;
         if (Language.getInstance().has(k)) return Component.translatable(k).getString();
         if (keyName.startsWith("keycaps.")) return keyName(keyName).getString();
-        String s = InputConstants.getKey(keyName).getDisplayName().getString();
+        String s = io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(keyName)).getString();
         return s.length() <= 4 ? s : s.substring(0, 3) + ".";
     }
 
@@ -29,7 +29,7 @@ final class Labels {
     static Component keyName(String keyName) {
         // the mouse wheel and mouse movement are not keys: their names come from Keycaps' language file
         if (keyName.startsWith("keycaps.")) return Component.translatable("keycaps.keyname." + keyName);
-        return InputConstants.getKey(keyName).getDisplayName();
+        return io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(keyName));
     }
 
     /** The caption of an action: its short label from the language file, or a shortened name. */
