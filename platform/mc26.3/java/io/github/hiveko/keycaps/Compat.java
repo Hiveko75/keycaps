@@ -27,6 +27,9 @@ public final class Compat {
     /** The extra ISO key next to left Shift (SDL "non-US backslash"): Minecraft 26.3 names it world.1. */
     public static final String ISO_EXTRA = "key.keyboard.world.1";
 
+    /** The keypad's decimal point key, without "key.keyboard.": 26.3 (SDL) calls it keypad.period. */
+    public static final String KEYPAD_DECIMAL = "keypad.period";
+
     public static boolean isKeyDown(int key) {
         return InputConstants.isKeyDown(key);
     }

@@ -138,7 +138,7 @@ public final class KeyboardShape {
         c.add(new Cap("key.keyboard.keypad.add", x + 3, 2.5f, 1, 2));
         c.add(new Cap("key.keyboard.keypad.enter", x + 3, 4.5f, 1, 2));
         add(c, "keypad.0", x, 5.5f, 2);
-        add(c, "keypad.period", x + 2, 5.5f, 1);
+        add(c, Compat.KEYPAD_DECIMAL, x + 2, 5.5f, 1);
     }
 
     private static void add(List<Cap> c, String name, float x, float y, float w) {

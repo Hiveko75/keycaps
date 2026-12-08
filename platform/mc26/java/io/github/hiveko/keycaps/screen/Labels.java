@@ -21,7 +21,9 @@ final class Labels {
         String k = "keycaps.cap." + keyName;
         if (Language.getInstance().has(k)) return Component.translatable(k).getString();
         if (keyName.startsWith("keycaps.")) return keyName(keyName).getString();
-        String s = io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(keyName)).getString();
+        InputConstants.Key key = key(keyName);
+        if (key == null) return keyName.substring(keyName.lastIndexOf('.') + 1);
+        String s = io.github.hiveko.keycaps.Compat.keyDisplayName(key).getString();
         return s.length() <= 4 ? s : s.substring(0, 3) + ".";
     }
 
@@ -29,7 +31,20 @@ final class Labels {
     static Component keyName(String keyName) {
         // the mouse wheel and mouse movement are not keys: their names come from Keycaps' language file
         if (keyName.startsWith("keycaps.")) return Component.translatable("keycaps.keyname." + keyName);
-        return io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(keyName));
+        InputConstants.Key key = key(keyName);
+        return key == null ? Component.literal(keyName) : io.github.hiveko.keycaps.Compat.keyDisplayName(key);
+    }
+
+    /**
+     * The game's key for a name, or null when this Minecraft version has no key of that name (the game throws on
+     * an unknown "key.keyboard." name instead of returning the unknown key).
+     */
+    private static InputConstants.Key key(String keyName) {
+        try {
+            return InputConstants.getKey(keyName);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** The caption of an action: its short label from the language file, or a shortened name. */

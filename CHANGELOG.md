@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- **No crash on the keypad's decimal point** (26.2, 26.1.2, 1.21.11, 1.21.1): moving the mouse over the "." key
+  of the numeric keypad crashed the game ("For input string: keypad.period"). The map used the key's 26.3 name;
+  these versions call it `keypad.decimal`, so the key also never showed what is bound to it. Now each version
+  uses its own name, and a key name a version doesn't know is shown as text instead of crashing.
+
 ## 1.0.1
 
 - **Key labels after a keyboard layout change** (26.2, 26.1.2, 1.21.11, 1.21.1): when the keyboard layout is

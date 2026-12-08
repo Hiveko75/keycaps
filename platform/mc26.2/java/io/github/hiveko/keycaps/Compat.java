@@ -31,6 +31,9 @@ public final class Compat {
     public static final String ISO_EXTRA = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")
             ? "key.keyboard.world.2" : "key.keyboard.world.1";
 
+    /** The keypad's decimal point key, without "key.keyboard.": GLFW calls it keypad.decimal. */
+    public static final String KEYPAD_DECIMAL = "keypad.decimal";
+
     public static boolean isKeyDown(int key) {
         return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key);
     }
