@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.3
 
 - **Minecraft 26.4:** new jar `keycaps-*+mc26.4.jar`, the same as the 26.3 one (26.4 has the same key names). Changed
   for 26.4 only: the screen draws with the new one-argument `extractRenderState`, and the click sound uses
