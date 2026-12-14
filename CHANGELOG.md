@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - **Fifteen more languages:** Russian, Ukrainian, German, French, Spanish, Brazilian Portuguese, Italian, Polish,
   Czech, Dutch, Turkish, Japanese, Korean, Chinese (Simplified and Traditional). The key labels were measured with
