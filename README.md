@@ -74,6 +74,19 @@ Press **Home** (changeable in Key Binds) in game, on the title screen or on the 
   shape (`keyboardShape`: `auto`, `ansi`, `iso`), text size (`captionSize`, percent), `smartConflicts`
   and `notConflicts`: `config/keycaps.json`, or the buttons, slider and right-click on the screen.
 
+## Languages
+
+English and Hungarian, plus Russian, Ukrainian, German, French, Spanish, Brazilian Portuguese, Italian, Polish,
+Czech, Dutch, Turkish, Japanese, Korean, and Chinese (Simplified and Traditional). These fifteen were written
+without a native speaker's check; corrections are welcome. Other languages show the English texts. The action
+names in the tooltips come from the game and the mods themselves, so they follow the game's language anyway.
+
+The short labels on the keys have to fit a key: they were checked against the game font's character widths, and the
+key names (Esc, Ctrl, …) are never wider per key than the English ones, because one long key name would make
+every key's name smaller. Each language can also list the words that only make a mod's action name longer
+(`keycaps.strip.prefixes`, `keycaps.strip.suffixes`, separated by `|`, such as " umschalten" in German); the
+English ones ("Toggle ", "Open ", …) always apply.
+
 ## Files
 
 One jar per Minecraft version: `keycaps-*+mc26.4.jar`, `+mc26.3`, `+mc26.2`, `+mc26.1.2`, `+mc1.21.11`,

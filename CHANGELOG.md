@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Fifteen more languages:** Russian, Ukrainian, German, French, Spanish, Brazilian Portuguese, Italian, Polish,
+  Czech, Dutch, Turkish, Japanese, Korean, Chinese (Simplified and Traditional). The key labels were measured with
+  the game font so they fit their keys like the English ones. Not checked by native speakers yet.
+- **Shortening mod action names per language:** the words dropped from a mod's action name on a key ("Toggle …")
+  now come from the language file too (`keycaps.strip.prefixes` / `keycaps.strip.suffixes`); the Hungarian ones
+  moved there from the code.
 - **Tip line no longer under the buttons on wide, low screens** (for example an ultrawide monitor at a large GUI
   scale): the keyboard was sized with too little room under it, so the tip line ran into the footer buttons. The
   keyboard now leaves room for the "Elsewhere" line, the legend, the tip and the buttons.

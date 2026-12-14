@@ -5,14 +5,21 @@ import io.github.hiveko.keycaps.model.Entry;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /** Short texts for the key caps: the key's own label and a caption for the action on it. */
 final class Labels {
-    /** Words that only make a caption longer ("Toggle Freecam" → "Freecam"). */
+    /**
+     * Words that only make a caption longer ("Toggle Freecam" → "Freecam"). The English ones always apply (many mods
+     * have no translation); each language adds its own in its language file: {@code keycaps.strip.prefixes} and
+     * {@code keycaps.strip.suffixes}, separated by "|" ("Öffne " / " umschalten").
+     */
     private static final List<String> PREFIXES = List.of("toggle ", "open ", "show ", "switch ", "key ", "keybind ");
-    private static final List<String> SUFFIXES = List.of(" ki-/bekapcsolása", " be/ki", " megnyitása", " megjelenítése");
+    /** The language's own words, read again when the language changes. */
+    private static Language cachedFor;
+    private static List<String> prefixes = PREFIXES, suffixes = List.of();
 
     private Labels() {}
 
@@ -52,19 +59,41 @@ final class Labels {
         String k = "keycaps.short." + e.id();
         if (Language.getInstance().has(k)) return Component.translatable(k).getString();
         String s = e.name().getString().trim();
+        loadWords();
         String lower = s.toLowerCase(Locale.ROOT);
-        for (String p : PREFIXES) {
+        for (String p : prefixes) {
             if (lower.startsWith(p) && s.length() > p.length()) {
                 s = s.substring(p.length());
                 break;
             }
         }
-        for (String x : SUFFIXES) {
-            if (s.endsWith(x) && s.length() > x.length()) {
+        lower = s.toLowerCase(Locale.ROOT);
+        for (String x : suffixes) {
+            if (lower.endsWith(x) && s.length() > x.length()) {
                 s = s.substring(0, s.length() - x.length());
                 break;
             }
         }
         return s;
+    }
+
+    private static void loadWords() {
+        Language language = Language.getInstance();
+        if (language == cachedFor) return;
+        List<String> p = new ArrayList<>(PREFIXES);
+        p.addAll(words(language, "keycaps.strip.prefixes"));
+        prefixes = p;
+        suffixes = words(language, "keycaps.strip.suffixes");
+        cachedFor = language;
+    }
+
+    /** A "|"-separated list from the language file, in lower case; empty when the language has none. */
+    private static List<String> words(Language language, String key) {
+        if (!language.has(key)) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String w : Component.translatable(key).getString().split("\\|")) {
+            if (!w.isEmpty()) out.add(w.toLowerCase(Locale.ROOT));
+        }
+        return out;
     }
 }

@@ -195,5 +195,6 @@
   "keycaps.short.multi.key.togglePerspective": "Nézet",
   "keycaps.short.multi.toggle.options.autoJump": "Autougrás",
   "keycaps.short.multi.toggle.key.sprint": "Futás tartása",
-  "keycaps.short.multi.toggle.key.sneak": "Lopak. tartása"
+  "keycaps.short.multi.toggle.key.sneak": "Lopak. tartása",
+  "keycaps.strip.suffixes": " ki-/bekapcsolása| be/ki| megnyitása| megjelenítése"
 }
