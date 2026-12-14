@@ -127,9 +127,12 @@ public class KeycapsScreen extends Screen {
         pw = width - 2 * MARGIN >= 320 ? width - 2 * MARGIN : width - 8;
         ph = height - 2 * MARGIN >= 220 ? height - 2 * MARGIN : height - 8;
 
-        // keyboard size: with the numeric keypad when its keys stay big enough
+        // keyboard size: with the numeric keypad when its keys stay big enough. Under the keyboard there must be
+        // room for the "Elsewhere" line (3 + 11), the legend (19, two rows at most), the tip line (12, with its gaps)
+        // and the footer buttons (24); 58 + tipH, so the tip never runs into the buttons on wide, low screens.
         int tipH = tips.isEmpty() ? 0 : 12; // the tip line under the legend
-        int areaW = pw - 12, areaH = ph - 38 - 46 - tipH;
+        int below = 58 + tipH;
+        int areaW = pw - 12, areaH = ph - 38 - below;
         boolean numpad = unitFor(areaW, areaH, true) >= MIN_UNIT_NUMPAD;
         unit = Math.min(MAX_UNIT, unitFor(areaW, areaH, numpad));
         float kbWidth = KeyboardShape.width(numpad);
@@ -137,8 +140,8 @@ public class KeycapsScreen extends Screen {
         if (unit == MAX_UNIT) {
             // very large screens: the window hugs the keyboard instead of growing further
             pw = Math.min(pw, kbW + 12);
-            ph = Math.min(ph, kbH + 38 + 46 + 12 + tipH);
-            areaH = ph - 38 - 46 - tipH;
+            ph = Math.min(ph, kbH + 38 + below);
+            areaH = ph - 38 - below;
         }
         px = (width - pw) / 2;
         py = (height - ph) / 2;
@@ -165,9 +168,8 @@ public class KeycapsScreen extends Screen {
         updateTabs();
 
         // keyboard, with the "Elsewhere" line, the legend and the tip under it, centred between the tabs and the footer
-        int blockH = kbH + 3 + 11 + 19 + tipH; // keyboard, "Elsewhere", legend (up to two rows), tip
         kbX = px + (pw - kbW) / 2;
-        kbY = py + 38 + Math.max(0, (areaH + tipH + 46 - 24 - 4 - blockH) / 2);
+        kbY = py + 38 + Math.max(0, (areaH - kbH) / 2);
         elsewhereY = kbY + kbH + 3;
         legendY = elsewhereY + 11;
         // the tip line halfway between the legend (two rows at most) and the footer buttons
@@ -176,10 +178,8 @@ public class KeycapsScreen extends Screen {
 
         // footer: keyboard shape, Key Binds, conflicts, smart check, caption size, Done
         int by = py + ph - 24;
-        int fw = pw - 12 - 5 * 4;
-        int shapeW = fw * 22 / 100, keysW = fw * 15 / 100, conflictsW = fw * 17 / 100, smartW = fw * 14 / 100,
-                sizeW = fw * 18 / 100;
-        int doneW = fw - shapeW - keysW - conflictsW - smartW - sizeW;
+        int[] fws = footerWidths(pw - 12 - 5 * 4);
+        int shapeW = fws[0], keysW = fws[1], conflictsW = fws[2], smartW = fws[3], sizeW = fws[4], doneW = fws[5];
         int fx = px + 6;
         shapeButton = addRenderableWidget(Button.builder(shapeLabel(), b -> {
             KeycapsConfig.Shape next = switch (KeycapsConfig.shape()) {
@@ -242,6 +242,49 @@ public class KeycapsScreen extends Screen {
         protected void applyValue() {
             KeycapsConfig.setCaptionSize(Math.round(100f * stepOfValue() / steps));
         }
+    }
+
+    /**
+     * Widths of the six footer buttons in {@code total} pixels: each gets the width of its longest label (in the
+     * game's language) and the rest is shared equally, so no label has to scroll while there is room. When the
+     * labels do not fit at all, each gets its share of the room by its label's width.
+     */
+    private int[] footerWidths(int total) {
+        int shape = 0;
+        for (KeycapsConfig.Shape s : KeycapsConfig.Shape.values()) {
+            if (s == KeycapsConfig.Shape.AUTO) {
+                shape = Math.max(shape, labelW(Component.translatable("keycaps.button.shape",
+                        Component.translatable("keycaps.shape.auto", shapeName(KeycapsConfig.Shape.ANSI)))));
+                shape = Math.max(shape, labelW(Component.translatable("keycaps.button.shape",
+                        Component.translatable("keycaps.shape.auto", shapeName(KeycapsConfig.Shape.ISO)))));
+            } else {
+                shape = Math.max(shape, labelW(Component.translatable("keycaps.button.shape", shapeName(s))));
+            }
+        }
+        int[] need = {
+                shape,
+                labelW(Component.translatable("keycaps.button.keybinds")),
+                labelW(Component.translatable("keycaps.button.conflicts", 99)),
+                Math.max(labelW(Component.translatable("keycaps.button.smart", CommonComponents.OPTION_ON)),
+                        labelW(Component.translatable("keycaps.button.smart", CommonComponents.OPTION_OFF))),
+                labelW(Component.translatable("keycaps.button.caption", 100)),
+                labelW(CommonComponents.GUI_DONE)
+        };
+        int sum = 0;
+        for (int n : need) sum += n;
+        int[] out = new int[need.length];
+        int used = 0;
+        for (int i = 0; i < need.length; i++) {
+            out[i] = sum <= total ? need[i] + (total - sum) / need.length : need[i] * total / sum;
+            used += out[i];
+        }
+        out[out.length - 1] += total - used; // the rounding rest to Done
+        return out;
+    }
+
+    /** A footer label's width with the button's own margins and a little air. */
+    private int labelW(Component label) {
+        return font.width(label) + 12;
     }
 
     private static int unitFor(int areaW, int areaH, boolean numpad) {

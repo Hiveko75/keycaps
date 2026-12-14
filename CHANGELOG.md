@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Tip line no longer under the buttons on wide, low screens** (for example an ultrawide monitor at a large GUI
+  scale): the keyboard was sized with too little room under it, so the tip line ran into the footer buttons. The
+  keyboard now leaves room for the "Elsewhere" line, the legend, the tip and the buttons.
+- **Footer buttons sized by their labels:** each button is as wide as its longest label in the game's language, and
+  the rest of the row is shared out, so "Keyboard: Auto (ISO)" and "Text on keys: 100%" no longer have to scroll.
+  When the labels don't fit at all, the room is shared by their widths.
+
 ## 1.0.3
 
 - **Minecraft 26.4:** new jar `keycaps-*+mc26.4.jar`, the same as the 26.3 one (26.4 has the same key names). Changed
