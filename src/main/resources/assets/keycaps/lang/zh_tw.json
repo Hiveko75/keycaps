@@ -27,7 +27,7 @@
   "keycaps.when.replay": "在重播編輯器中",
   "keycaps.when.off": "已關閉",
   "keycaps.when.litematica_tool": "手持 Litematica 工具時",
-  "keycaps.when.flying": "飛行時（創造、旁觀）或 Freecam 中",
+  "keycaps.when.flying": "飛行時（創造、旁觀者）或 Freecam 中",
   "keycaps.when.placing": "放置方塊時",
   "keycaps.when.hold_10s": "僅按住 10 秒時（刻意讓遊戲崩潰）",
   "keycaps.tooltip.legend": "點擊：只顯示這些按鍵",

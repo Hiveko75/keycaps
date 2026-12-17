@@ -82,7 +82,7 @@
   "keycaps.cap.keycaps.mouse.move": "Souris",
   "keycaps.keyname.keycaps.mouse.wheel": "Molette de la souris",
   "keycaps.keyname.keycaps.mouse.move": "Mouvement de la souris",
-  "keycaps.fixed.hotbar_scroll": "Changer d'emplacement",
+  "keycaps.fixed.hotbar_scroll": "Changer de case",
   "keycaps.fixed.look": "Regarder autour",
   "keycaps.fixed.camera_distance": "Distance de la caméra",
   "keycaps.fixed.camera_offset": "Décalage de la caméra",
