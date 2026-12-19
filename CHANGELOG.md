@@ -7,8 +7,8 @@
     the same layer, Ctrl before Alt before Shift, so the two are compared and show as a conflict.
   - malilib hotkeys with an ordinary key held first and more keys with it (B + Ctrl + Q) are on the map, on that
     key's layer, with the other held keys written before the action's name. They were left out before.
-  - A key shows its first active action; one that is switched off gives the caption only when nothing else is on
-    the key.
+  - A key shows its first active action, in caption and colour; one that is switched off gives them only when
+    nothing else is on the key.
   - The list of pairs (right click on a key) is never taller than the map and scrolls with the mouse wheel.
   - A click uses the key under the cursor at that moment, not the one from the last frame drawn.
   - Less work per frame while the map is open: the held modifier keys are asked for once, not several times per

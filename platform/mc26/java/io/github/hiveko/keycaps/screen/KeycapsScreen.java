@@ -607,8 +607,10 @@ public class KeycapsScreen extends Screen {
             caption = captionFor(here.get(0), view);
             if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
         } else if (!here.isEmpty()) {
-            fill = (Groups.color(here.get(0).group()) & 0x00FFFFFF) | 0xD8000000;
-            caption = captionFor(here.get(0), view);
+            // the first action that is not switched off gives the colour and the caption, as in shownEntry
+            Entry active = firstActive(here);
+            fill = (Groups.color(active.group()) & 0x00FFFFFF) | 0xD8000000;
+            caption = captionFor(active, view);
             if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
         } else if (!conflictsOnly && view == Layer.NORMAL && hasOtherLayers(c.key())) {
             fill = 0xA0262B31;
