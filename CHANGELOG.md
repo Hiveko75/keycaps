@@ -2,6 +2,18 @@
 
 ## 1.1.0
 
+- **Fixes after a code review (19 Dec, not in the released files yet):**
+  - The same shortcut stored with its held keys in another order (Ctrl + Alt + Q and Alt + Ctrl + Q) now lands on
+    the same layer, Ctrl before Alt before Shift, so the two are compared and show as a conflict.
+  - malilib hotkeys with an ordinary key held first and more keys with it (B + Ctrl + Q) are on the map, on that
+    key's layer, with the other held keys written before the action's name. They were left out before.
+  - A key shows its first active action; one that is switched off gives the caption only when nothing else is on
+    the key.
+  - The list of pairs (right click on a key) is never taller than the map and scrolls with the mouse wheel.
+  - A click uses the key under the cursor at that moment, not the one from the last frame drawn.
+  - Less work per frame while the map is open: the held modifier keys are asked for once, not several times per
+    key drawn; conflicts are worked out again only after a click, a key press or another held modifier; the key
+    under the cursor is found in one pass.
 - **Game words in every language:** hotbar, inventory, locator bar, Creative, Spectator, Controls and Pick Block use
   the game's own words in each language (checked with the Vanilla Finest Translations term check). (Added on 18 Dec;
   the 1.1.0 files were replaced.)

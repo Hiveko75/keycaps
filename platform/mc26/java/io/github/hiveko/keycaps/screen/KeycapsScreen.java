@@ -104,6 +104,7 @@ public class KeycapsScreen extends Screen {
         Groups.load();
         Situations.load();
         popup = null;
+        forgetCached();
         entries = Collector.collect();
         byKey.clear();
         for (Entry e : entries) {
@@ -203,6 +204,7 @@ public class KeycapsScreen extends Screen {
         fx += conflictsW + 4;
         smartButton = addRenderableWidget(Button.builder(smartLabel(), b -> {
             KeycapsConfig.setSmartConflicts(!KeycapsConfig.smartConflicts());
+            forgetCached();
             b.setMessage(smartLabel());
         }).bounds(fx, by, smartW, 20).tooltip(Tooltip.create(Component.translatable("keycaps.tooltip.smart"))).build());
         fx += smartW + 4;
@@ -346,28 +348,59 @@ public class KeycapsScreen extends Screen {
 
     /** The layer being shown: the one whose modifier key is held, else the selected tab. */
     private Layer view() {
-        // Right Alt first: as AltGr (Hungarian and other keyboards) Windows also reports Left Control with it
-        if (Compat.isKeyDown(InputConstants.KEY_RALT)) return Layer.ALT;
-        if (Compat.isKeyDown(InputConstants.KEY_LCONTROL) || Compat.isKeyDown(InputConstants.KEY_RCONTROL)) return Layer.CTRL;
-        if (Compat.isKeyDown(InputConstants.KEY_LALT) || Compat.isKeyDown(InputConstants.KEY_RALT)) return Layer.ALT;
-        if (layers.contains(Layer.SHIFT)
-                && (Compat.isKeyDown(InputConstants.KEY_LSHIFT) || Compat.isKeyDown(InputConstants.KEY_RSHIFT))) return Layer.SHIFT;
-        InputConstants.Key dbg = Compat.debugModifierKey();
-        if (dbg.getType() == Compat.KEYBOARD && Compat.isKeyDown(dbg.getValue())) return Layer.F3;
+        pollKeys();
         // the first keys of malilib sequences (B, Z …) are ordinary keys: their layers are only shown from the tabs
-        return selected;
+        return polledLayer != null ? polledLayer : selected;
     }
 
     /** The exact Ctrl, Alt or Shift key held now ("key.keyboard.right.alt"), or null (none, or a tab is shown). */
-    private static String heldSide() {
-        if (Compat.isKeyDown(InputConstants.KEY_RALT)) return "key.keyboard.right.alt"; // AltGr: see view()
-        if (Compat.isKeyDown(InputConstants.KEY_LCONTROL)) return "key.keyboard.left.control";
-        if (Compat.isKeyDown(InputConstants.KEY_RCONTROL)) return "key.keyboard.right.control";
-        if (Compat.isKeyDown(InputConstants.KEY_LALT)) return "key.keyboard.left.alt";
-        if (Compat.isKeyDown(InputConstants.KEY_RALT)) return "key.keyboard.right.alt";
-        if (Compat.isKeyDown(InputConstants.KEY_LSHIFT)) return "key.keyboard.left.shift";
-        if (Compat.isKeyDown(InputConstants.KEY_RSHIFT)) return "key.keyboard.right.shift";
-        return null;
+    private String heldSide() {
+        pollKeys();
+        return polledSide;
+    }
+
+    /** When the keys were last asked for (System.nanoTime), the layer their modifier stands for, and the exact key. */
+    private long polledAt;
+    private Layer polledLayer;
+    private String polledSide;
+    /** Whether a key makes a conflict on a layer, kept until a click, a key press or another held modifier. */
+    private final Map<String, Boolean> conflictCache = new HashMap<>();
+
+    /**
+     * Asks the system which modifier keys are held, at most once every two milliseconds: one frame asks for the
+     * layer and the held key several times per key drawn, and every question was up to seven calls to the system.
+     */
+    private void pollKeys() {
+        long now = System.nanoTime();
+        if (polledAt != 0 && now - polledAt < 2_000_000L) return;
+        polledAt = now;
+        String sideBefore = polledSide;
+        boolean lCtrl = Compat.isKeyDown(InputConstants.KEY_LCONTROL), rCtrl = Compat.isKeyDown(InputConstants.KEY_RCONTROL);
+        boolean lAlt = Compat.isKeyDown(InputConstants.KEY_LALT), rAlt = Compat.isKeyDown(InputConstants.KEY_RALT);
+        boolean lShift = Compat.isKeyDown(InputConstants.KEY_LSHIFT), rShift = Compat.isKeyDown(InputConstants.KEY_RSHIFT);
+        // Right Alt first: as AltGr (Hungarian and other keyboards) Windows also reports Left Control with it
+        if (rAlt) polledLayer = Layer.ALT;
+        else if (lCtrl || rCtrl) polledLayer = Layer.CTRL;
+        else if (lAlt) polledLayer = Layer.ALT;
+        else if (layers.contains(Layer.SHIFT) && (lShift || rShift)) polledLayer = Layer.SHIFT;
+        else {
+            InputConstants.Key dbg = Compat.debugModifierKey();
+            polledLayer = dbg.getType() == Compat.KEYBOARD && Compat.isKeyDown(dbg.getValue()) ? Layer.F3 : null;
+        }
+        polledSide = rAlt ? "key.keyboard.right.alt" // AltGr: see above
+                : lCtrl ? "key.keyboard.left.control"
+                : rCtrl ? "key.keyboard.right.control"
+                : lAlt ? "key.keyboard.left.alt"
+                : lShift ? "key.keyboard.left.shift"
+                : rShift ? "key.keyboard.right.shift"
+                : null;
+        if (!java.util.Objects.equals(sideBefore, polledSide)) conflictCache.clear();
+    }
+
+    /** After anything that can change bindings, settings or what is held: ask again and work the conflicts out again. */
+    private void forgetCached() {
+        polledAt = 0;
+        conflictCache.clear();
     }
 
     private List<Entry> on(String key, Layer layer) {
@@ -406,12 +439,7 @@ public class KeycapsScreen extends Screen {
         boolean overTip = !tips.isEmpty() && tipX0 >= 0 && mouseY >= tipY - 1 && mouseY < tipY + 9
                 && mouseX >= tipX0 && mouseX < tipX1;
         tipKeys = overTip ? currentTip().keys() : Set.of();
-        hoveredKey = null;
-        for (KeyboardShape.Cap c : caps) {
-            int x0 = kbX + Math.round(c.x() * unit), y0 = kbY + Math.round(c.y() * unit);
-            int x1 = kbX + Math.round((c.x() + c.w()) * unit) - 1, y1 = kbY + Math.round((c.y() + c.h()) * unit) - 1;
-            if (hover(c.key(), mouseX, mouseY)) hoveredKey = c.key();
-        }
+        hoveredKey = keyAt(mouseX, mouseY);
         java.util.Set<String> drawn = new HashSet<>();
         for (KeyboardShape.Cap c : caps) {
             int x0 = kbX + Math.round(c.x() * unit), y0 = kbY + Math.round(c.y() * unit);
@@ -511,15 +539,16 @@ public class KeycapsScreen extends Screen {
     }
 
     /** True when the mouse is over any rectangle of this key (the ISO Enter has two). */
-    private boolean hover(String key, int mouseX, int mouseY) {
+    /** The key drawn under this point, or null; where two keys touch, the one drawn later. One pass over the keys. */
+    private String keyAt(int mouseX, int mouseY) {
+        String found = null;
         for (KeyboardShape.Cap c : caps) {
-            if (!c.key().equals(key)) continue;
             int x0 = kbX + Math.round(c.x() * unit), y0 = kbY + Math.round(c.y() * unit);
             int x1 = kbX + Math.round((c.x() + c.w()) * unit) - 1, y1 = kbY + Math.round((c.y() + c.h()) * unit) - 1;
-            if (KeyboardShape.WHEEL.equals(key)) x0 -= 1;
-            if (mouseX >= x0 && mouseX < x1 && mouseY >= y0 - 1 && mouseY < y1) return true;
+            if (KeyboardShape.WHEEL.equals(c.key())) x0 -= 1;
+            if (mouseX >= x0 && mouseX < x1 && mouseY >= y0 - 1 && mouseY < y1) found = c.key();
         }
-        return false;
+        return found;
     }
 
     /**
@@ -679,6 +708,16 @@ public class KeycapsScreen extends Screen {
     }
 
     private boolean isConflict(String key, Layer layer) {
+        pollKeys(); // empties the kept answers when another modifier is held
+        String cacheKey = layer.id + '\n' + key;
+        Boolean known = conflictCache.get(cacheKey);
+        if (known != null) return known;
+        boolean conflict = conflictNow(key, layer);
+        conflictCache.put(cacheKey, conflict);
+        return conflict;
+    }
+
+    private boolean conflictNow(String key, Layer layer) {
         if (distinctIds(on(key, layer)) < 2) return false;
         for (Pair p : pairs(key, layer)) if (p.counts()) return true;
         return false;
@@ -711,7 +750,11 @@ public class KeycapsScreen extends Screen {
         }
         List<Entry> all = on(key, view);
         List<Entry> here = conflictsOnly && !isConflict(key, view) ? List.of() : filtered(all);
-        if (!here.isEmpty()) return here.get(0);
+        if (!here.isEmpty()) {
+            // an action that is switched off gives the caption only when nothing else is on the key
+            Entry active = firstActive(here);
+            return active != null ? active : here.get(0);
+        }
         if (!conflictsOnly && view == Layer.NORMAL) return firstOtherLayer(key);
         return null;
     }
@@ -1118,6 +1161,9 @@ public class KeycapsScreen extends Screen {
         private final String key;
         private final Layer layer;
         private final int x, y, w, h;
+        /** How many rows fit, and the first one shown (the wheel scrolls a list that is longer than the screen). */
+        private final int visibleRows;
+        private int firstRow;
 
         PairsPopup(String key, Layer layer, int mouseX, int mouseY) {
             this.key = key;
@@ -1126,7 +1172,10 @@ public class KeycapsScreen extends Screen {
             for (Pair p : pairs(key, layer)) width = Math.max(width, 22 + font.width(rowText(p)) + 8);
             width = Math.max(width, font.width(Component.translatable("keycaps.pairs.hint")) + 12);
             w = Math.min(width, pw - 12);
-            h = 6 + 11 + pairs(key, layer).size() * ROW + 4 + 10 + 4;
+            int rows = pairs(key, layer).size();
+            int frame = 6 + 11 + 4 + 10 + 4;
+            visibleRows = Math.max(1, Math.min(rows, (ph - 12 - frame) / ROW));
+            h = frame + visibleRows * ROW;
             x = Math.max(px + 6, Math.min(mouseX + 4, px + pw - 6 - w));
             y = Math.max(py + 6, Math.min(mouseY + 4, py + ph - 6 - h));
         }
@@ -1153,7 +1202,15 @@ public class KeycapsScreen extends Screen {
             int top = y + 6 + 11;
             if (my < top) return -1;
             int i = (int) ((my - top) / ROW);
+            if (i >= visibleRows) return -1;
+            i += firstRow;
             return i < pairs(key, layer).size() ? i : -1;
+        }
+
+        /** The mouse wheel: moves a list that does not fit by one row per step. */
+        void scroll(double amount) {
+            int max = Math.max(0, pairs(key, layer).size() - visibleRows);
+            firstRow = Math.max(0, Math.min(max, firstRow - (int) Math.signum(amount)));
         }
 
         void extract(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -1163,9 +1220,16 @@ public class KeycapsScreen extends Screen {
             g.text(font, ellipsize(title().getString(), w - 12), x + 6, y + 6, TEXT, false);
             List<Pair> list = pairs(key, layer);
             int hover = contains(mouseX, mouseY) ? rowAt(mouseY) : -1;
-            for (int i = 0; i < list.size(); i++) {
+            if (list.size() > visibleRows) {
+                // a thin bar at the right edge: where the shown rows are in the whole list
+                int trackTop = y + 6 + 11, trackH = visibleRows * ROW - 2;
+                int barH = Math.max(6, trackH * visibleRows / list.size());
+                int barY = trackTop + (trackH - barH) * firstRow / (list.size() - visibleRows);
+                g.fill(x + w - 3, barY, x + w - 2, barY + barH, 0xFF8A929B);
+            }
+            for (int i = firstRow; i < list.size() && i < firstRow + visibleRows; i++) {
                 Pair p = list.get(i);
-                int ry = y + 6 + 11 + i * ROW;
+                int ry = y + 6 + 11 + (i - firstRow) * ROW;
                 if (i == hover && p.together()) g.fill(x + 2, ry - 1, x + w - 2, ry + ROW - 1, 0xFF2C333B);
                 // the box: ticked = not a conflict; greyed when the smart check already lets the pair through
                 int box = p.together() ? 0xFFD0D0D0 : 0xFF4A5058;
@@ -1185,6 +1249,7 @@ public class KeycapsScreen extends Screen {
             if (i >= 0 && list.get(i).together()) {
                 Pair p = list.get(i);
                 KeycapsConfig.setNotConflict(p.stored(), !p.marked());
+                forgetCached();
                 minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
                         net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
             }
@@ -1196,6 +1261,9 @@ public class KeycapsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        forgetCached();
+        // the key under the cursor now, not the one from the last frame drawn
+        if (popup == null) hoveredKey = keyAt((int) event.x(), (int) event.y());
         if (popup != null) {
             // a click outside the list closes it
             if (!popup.click(event.x(), event.y())) popup = null;
@@ -1239,9 +1307,20 @@ public class KeycapsScreen extends Screen {
         return false;
     }
 
+    /** The wheel scrolls the list of pairs when it is open and longer than the screen. */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (popup != null) {
+            popup.scroll(scrollY);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
     /** The open key (Home by default) closes the map again. */
     @Override
     public boolean keyPressed(KeyEvent event) {
+        forgetCached();
         if (popup != null && event.key() == InputConstants.KEY_ESCAPE) {
             popup = null;
             return true;

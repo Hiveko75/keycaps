@@ -217,26 +217,50 @@ public final class Collector {
         Layer layer = Layer.NORMAL;
         String side = null;
         List<String> other = new ArrayList<>();
-        for (String m : modifiers) {
+        // The layer does not depend on the order the keys were stored in (Ctrl + Alt + Q and Alt + Ctrl + Q are the
+        // same shortcut and must meet on one layer to be compared): Ctrl before Alt before Shift.
+        int layerAt = -1, best = Integer.MAX_VALUE;
+        for (int i = 0; i < modifiers.size(); i++) {
+            int rank = modifierRank(stripAnySide(modifiers.get(i)));
+            if (rank < best) {
+                best = rank;
+                layerAt = i;
+            }
+        }
+        for (int i = 0; i < modifiers.size(); i++) {
+            String m = modifiers.get(i);
             boolean anySide = m.startsWith(ANY_SIDE);
-            if (anySide) m = m.substring(ANY_SIDE.length());
-            Layer l = Layer.ofModifier(m);
-            if (l != null && layer == Layer.NORMAL) {
-                layer = l;
+            m = stripAnySide(m);
+            if (i == layerAt) {
+                layer = Layer.ofModifier(m);
                 side = anySide ? null : m;
             } else other.add(m);
         }
+        other.sort(java.util.Comparator.<String>comparingInt(Collector::modifierRank)
+                .thenComparing(java.util.Comparator.naturalOrder()));
         // other keys held as well ("Alt" for Ctrl + Drop when Drop is Alt + Q): shown before the action's name
-        String also = null;
-        if (!other.isEmpty()) {
-            StringBuilder held = new StringBuilder();
-            for (int i = 0; i < other.size(); i++) {
-                if (i > 0) held.append(" + ");
-                held.append(io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(other.get(i))).getString());
-            }
-            also = held.toString();
+        out.add(new Entry(layer, key, id, name, source, group, extra, when, side, heldText(other)));
+    }
+
+    private static String stripAnySide(String modifier) {
+        return modifier.startsWith(ANY_SIDE) ? modifier.substring(ANY_SIDE.length()) : modifier;
+    }
+
+    /** Ctrl 0, Alt 1, Shift 2; any other key comes after them. */
+    private static int modifierRank(String keyName) {
+        Layer l = Layer.ofModifier(keyName);
+        return l == Layer.CTRL ? 0 : l == Layer.ALT ? 1 : l == Layer.SHIFT ? 2 : Integer.MAX_VALUE;
+    }
+
+    /** The keys' names joined with " + " ("Ctrl + B"), or null for none. */
+    static String heldText(List<String> keys) {
+        if (keys.isEmpty()) return null;
+        StringBuilder held = new StringBuilder();
+        for (int i = 0; i < keys.size(); i++) {
+            if (i > 0) held.append(" + ");
+            held.append(io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(keys.get(i))).getString());
         }
-        out.add(new Entry(layer, key, id, name, source, group, extra, when, side, also));
+        return held.toString();
     }
 
     static void warnOnce(String what, Throwable t) {
@@ -422,6 +446,15 @@ public final class Collector {
                 String debugKey = Compat.debugModifierKey().getName();
                 Layer layer = held.get(0).equals(debugKey) ? Layer.F3 : Layer.hold(held.get(0));
                 out.add(new Entry(layer, main, id, name, source, group, off, when));
+            } else {
+                // An ordinary key held first and more keys with it (B + Ctrl + Q): on that key's layer, the other
+                // held keys written before the action's name. Before, such a hotkey was left out of the map.
+                String first = ordinary.get(0);
+                String debugKey = Compat.debugModifierKey().getName();
+                Layer layer = first.equals(debugKey) ? Layer.F3 : Layer.hold(first);
+                List<String> rest = new ArrayList<>(held);
+                rest.remove(first);
+                out.add(new Entry(layer, main, id, name, source, group, off, when, null, heldText(rest)));
             }
         }
 
