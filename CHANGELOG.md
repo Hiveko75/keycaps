@@ -2,9 +2,9 @@
 
 ## 1.1.0
 
-- **New icon** (22 Dec, not in the released files yet): a pixel keyboard with one yellow key, matching Convenience
+- **New icon** (22 Dec): a pixel keyboard with one yellow key, matching Convenience
   Tweaks and Presentation Tweaks. The Fluent Emoji keyboard and its licence notice are gone.
-- **Fixes after a code review (19 Dec, not in the released files yet):**
+- **Fixes after a code review (19 Dec):**
   - The same shortcut stored with its held keys in another order (Ctrl + Alt + Q and Alt + Ctrl + Q) now lands on
     the same layer, Ctrl before Alt before Shift, so the two are compared and show as a conflict.
   - malilib hotkeys with an ordinary key held first and more keys with it (B + Ctrl + Q) are on the map, on that
