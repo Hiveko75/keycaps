@@ -111,6 +111,4 @@ with a short list of renames (see their `build.gradle`); the 26.4 build does the
 `platform/mc26.4/mc26-renames.txt` (screens draw with only the `GuiGraphicsExtractor` there, and the click
 sound helper lost its pitch argument).
 
-Client-side only. License: All rights reserved. The icon is "Keyboard" from Microsoft's
-[Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT License; the notice is in the jar as
-`assets/keycaps/icon-LICENSE.txt`).
+Client-side only. License: All rights reserved.
