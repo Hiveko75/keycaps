@@ -3,7 +3,7 @@ package io.github.hiveko.keycaps;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
- * The entry point for other mods (for example Modpack Helper's setup screen), meant to be called
+ * The entry point for other mods (for example Modpack Setup's setup screen), meant to be called
  * through reflection so that they don't need Keycaps to compile:
  *
  * <pre>
