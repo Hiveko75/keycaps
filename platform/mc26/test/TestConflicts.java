@@ -56,8 +56,22 @@ public final class TestConflicts {
         assert Needs.switchedOff(rule).isEmpty();
     }
 
+    private static void contextOverrides() {
+        var pattern = java.util.regex.Pattern.compile("test");
+        var config = new com.google.gson.JsonObject();
+        var inherited = Situations.parseRule(pattern, config);
+        assert Situations.of(inherited, Situations.IN_MENU).equals(Situations.IN_MENU);
+        config.add("when", new com.google.gson.JsonArray());
+        var disabled = Situations.parseRule(pattern, config);
+        assert Situations.of(disabled, Situations.IN_MENU).isEmpty();
+        config.addProperty("when", "WORLD");
+        var explicit = Situations.parseRule(pattern, config);
+        assert Situations.of(explicit, Situations.IN_MENU).equals(Situations.IN_WORLD);
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         settings();
+        contextOverrides();
         options();
         assert KeyboardShape.width(false) < KeyboardShape.width(true);
         Entry base = entry("a", "left", null);

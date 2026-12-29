@@ -90,6 +90,13 @@ public final class Situations {
     public static void load() {
         RULES.clear();
         FIXED.clear();
+        JsonObject root = read();
+        if (root == null) return;
+        if (root.has("fixed")) loadFixed(root.getAsJsonArray("fixed"));
+        if (root.has("rules")) loadRules(root.getAsJsonArray("rules"));
+    }
+
+    private static JsonObject read() {
         JsonObject root = null;
         Path f = file();
         if (Files.exists(f)) {
@@ -106,39 +113,45 @@ public final class Situations {
                 Keycaps.LOGGER.error("Could not read the built-in situations", e);
             }
         }
-        if (root == null) return;
-        if (root.has("fixed")) {
-            for (JsonElement r : root.getAsJsonArray("fixed")) {
-                try {
-                    JsonObject o = r.getAsJsonObject();
-                    Rule rule = new Rule(FIXED_PATTERN, whenOf(o), addsOf(o), strings(o, "needs"), strings(o, "shares"));
-                    FIXED.add(new Fixed(o.get("id").getAsString(), o.has("mod") ? o.get("mod").getAsString() : "minecraft",
-                            o.has("name") ? o.get("name").getAsString() : o.get("id").getAsString(),
-                            o.has("fallback") ? o.get("fallback").getAsString() : o.get("id").getAsString(),
-                            strings(o, "key"), o.has("with") ? o.get("with").getAsString() : null, rule,
-                            o.has("unless") ? o.get("unless").getAsString() : null,
-                            o.has("while") ? o.get("while").getAsString() : null));
-                } catch (Exception e) {
-                    Keycaps.LOGGER.warn("Skipping a fixed key that is not valid: {}", r, e);
-                }
-            }
-        }
-        if (!root.has("rules")) return;
-        for (JsonElement r : root.getAsJsonArray("rules")) {
+        return root;
+    }
+
+    private static void loadFixed(JsonArray fixed) {
+        for (JsonElement r : fixed) {
             try {
                 JsonObject o = r.getAsJsonObject();
-                RULES.add(new Rule(Pattern.compile(o.get("match").getAsString()), whenOf(o), addsOf(o),
-                        strings(o, "needs"), strings(o, "shares")));
+                Rule rule = parseRule(FIXED_PATTERN, o);
+                FIXED.add(new Fixed(o.get("id").getAsString(), o.has("mod") ? o.get("mod").getAsString() : "minecraft",
+                        o.has("name") ? o.get("name").getAsString() : o.get("id").getAsString(),
+                        o.has("fallback") ? o.get("fallback").getAsString() : o.get("id").getAsString(),
+                        strings(o, "key"), o.has("with") ? o.get("with").getAsString() : null, rule,
+                        o.has("unless") ? o.get("unless").getAsString() : null,
+                        o.has("while") ? o.get("while").getAsString() : null));
+            } catch (Exception e) {
+                Keycaps.LOGGER.warn("Skipping a fixed key that is not valid: {}", r, e);
+            }
+        }
+    }
+
+    private static void loadRules(JsonArray rules) {
+        for (JsonElement r : rules) {
+            try {
+                JsonObject o = r.getAsJsonObject();
+                RULES.add(parseRule(Pattern.compile(o.get("match").getAsString()), o));
             } catch (Exception e) {
                 Keycaps.LOGGER.warn("Skipping a situation rule that is not valid: {}", r, e);
             }
         }
     }
 
-    private static Set<String> whenOf(JsonObject o) {
-        if (!o.has("when")) return null;
+    static Rule parseRule(Pattern pattern, JsonObject o) {
+        // Absence inherits the action context. An explicit empty array disables every context.
+        Set<String> when = o.has("when") ? contexts(o.get("when")) : null;
+        return new Rule(pattern, when, addsOf(o), strings(o, "needs"), strings(o, "shares"));
+    }
+
+    private static Set<String> contexts(JsonElement w) {
         Set<String> when = new LinkedHashSet<>();
-        JsonElement w = o.get("when");
         JsonArray list = w.isJsonArray() ? w.getAsJsonArray() : new JsonArray();
         if (!w.isJsonArray()) list.add(w);
         for (JsonElement s : list) when.add(s.getAsString().toLowerCase(Locale.ROOT));

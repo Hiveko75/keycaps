@@ -63,7 +63,7 @@ final class Tips {
     private static final Pattern KEY = Pattern.compile("\\{key:([^}]+)}");
     /** Moves on with every opening, so each map shows the next tip; starts somewhere random. */
     private static int opened = ThreadLocalRandom.current().nextInt(1 << 16);
-    private static boolean warned;
+    private static final java.util.concurrent.atomic.AtomicBoolean WARNED = new java.util.concurrent.atomic.AtomicBoolean();
 
     private Tips() {}
 
@@ -87,18 +87,7 @@ final class Tips {
         if (root != null) {
             try {
                 if (root.has("builtin")) builtin = root.get("builtin").getAsBoolean();
-                JsonArray tips = root.has("tips") && root.get("tips").isJsonArray() ? root.getAsJsonArray("tips") : null;
-                if (tips != null) {
-                    String lang = language();
-                    for (JsonElement el : tips) {
-                        if (!el.isJsonObject()) continue;
-                        JsonObject o = el.getAsJsonObject();
-                        if (!modsLoaded(o)) continue;
-                        String text = text(o, lang);
-                        Tip t = text == null ? null : parse(text, resolver);
-                        if (t != null) out.add(t);
-                    }
-                }
+                if (root.get("tips") instanceof JsonArray tips) readTips(tips, resolver, out);
             } catch (RuntimeException e) {
                 warnOnce(e);
             }
@@ -109,6 +98,22 @@ final class Tips {
                 if (t != null) own.add(t);
             }
         }
+        return mix(out, own);
+    }
+
+    private static void readTips(JsonArray tips, Function<String, Resolved> resolver, List<Tip> out) {
+        String lang = language();
+        for (JsonElement el : tips) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            if (!modsLoaded(o)) continue;
+            String text = text(o, lang);
+            Tip t = text == null ? null : parse(text, resolver);
+            if (t != null) out.add(t);
+        }
+    }
+
+    private static List<Tip> mix(List<Tip> out, List<Tip> own) {
         if (own.isEmpty() || out.isEmpty()) {
             out.addAll(own);
             return out;
@@ -137,8 +142,7 @@ final class Tips {
     }
 
     private static void warnOnce(Exception e) {
-        if (warned) return;
-        warned = true;
+        if (WARNED.getAndSet(true)) return;
         Keycaps.LOGGER.warn("Could not read {}; showing only Keycaps' own tips", file(), e);
     }
 

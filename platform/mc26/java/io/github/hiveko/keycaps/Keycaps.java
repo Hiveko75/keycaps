@@ -26,10 +26,6 @@ public class Keycaps implements ClientModInitializer {
 
     private static KeyMapping openKey;
 
-    public static KeyMapping openBinding() {
-        return openKey;
-    }
-
     /** Other mods' screens where the open key works too (by class name, so those mods stay optional). */
     private static final java.util.Set<String> OPEN_ON = java.util.Set.of(
             "io.github.hiveko.vanillafinest.helper.setup.SetupScreen");
@@ -37,11 +33,12 @@ public class Keycaps implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         KeycapsConfig.load();
-        openKey = Compat.registerKey("key.keycaps.open", InputConstants.KEY_HOME, MOD_ID, "main");
+        KeyMapping binding = Compat.registerKey("key.keycaps.open", InputConstants.KEY_HOME, MOD_ID, "main");
+        openKey = binding;
 
         // In game: the key mapping is ticked as usual.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            while (openKey.consumeClick()) {
+            while (binding.consumeClick()) {
                 if (Compat.screen() == null) KeycapsApi.open(null);
             }
         });
@@ -51,7 +48,7 @@ public class Keycaps implements ClientModInitializer {
         // its cursor there).
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
             if (screen instanceof TitleScreen || screen instanceof PauseScreen || OPEN_ON.contains(screen.getClass().getName())) {
-                Compat.afterKeyPress(screen, openKey, s -> {
+                Compat.afterKeyPress(screen, binding, s -> {
                     if (Compat.screen() == s && !(s.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
                         KeycapsApi.open(s);
                     }
@@ -59,6 +56,10 @@ public class Keycaps implements ClientModInitializer {
             }
         });
         LOGGER.info("Keycaps loaded");
+    }
+
+    public static KeyMapping openBinding() {
+        return openKey;
     }
 
     /** Opens the keyboard map (used by {@link KeycapsApi}). */

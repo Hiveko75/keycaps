@@ -28,8 +28,6 @@ import java.util.Set;
 public final class Needs {
     private static final Map<String, Optional<Object>> OPTIONS = new HashMap<>();
     private static final Set<String> WARNED = new HashSet<>();
-    private static Method getBooleanValue, getPrettyName;
-    private static boolean malilibTried;
 
     private Needs() {}
 
@@ -140,16 +138,22 @@ public final class Needs {
 
     /** malilib's IConfigBoolean.getBooleanValue (value = true) or IConfigBase.getPrettyName, or null. */
     private static Method malilib(boolean value) {
-        if (!malilibTried) {
-            malilibTried = true;
+        return value ? Malilib.VALUE : Malilib.NAME;
+    }
+
+    private static final class Malilib {
+        private static final Method VALUE = find("IConfigBoolean", "getBooleanValue");
+        private static final Method NAME = find("IConfigBase", "getPrettyName");
+
+        private static Method find(String type, String method) {
             try {
-                getBooleanValue = Class.forName("fi.dy.masa.malilib.config.IConfigBoolean").getMethod("getBooleanValue");
-                getPrettyName = Class.forName("fi.dy.masa.malilib.config.IConfigBase").getMethod("getPrettyName");
-            } catch (Throwable t) {
-                // no malilib: only plain boolean fields can be read
+                return Class.forName("fi.dy.masa.malilib.config." + type).getMethod(method);
+            } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) {
+                return null;
             }
         }
-        return value ? getBooleanValue : getPrettyName;
+
+        private Malilib() {}
     }
 
     private static void warnOnce(String ref, String what, Throwable t) {

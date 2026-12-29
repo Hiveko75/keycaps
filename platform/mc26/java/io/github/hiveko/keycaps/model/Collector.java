@@ -64,6 +64,15 @@ public final class Collector {
         Mkb mkb = Mkb.get();
 
         Set<KeyMapping> debug = new HashSet<>(Compat.debugKeys(o));
+        addMappings(out, o, mkb, debug);
+        addExtras(out, mkb);
+        Malilib.collect(out);
+        Compat.addHardcodedDebug(out);
+        addFixed(out, o, mkb, debug);
+        return out;
+    }
+
+    private static void addMappings(List<Entry> out, Options o, Mkb mkb, Set<KeyMapping> debug) {
         KeyMapping debugModifierMapping = Compat.debugModifier(o), overlayMapping = Compat.debugOverlay(o);
         InputConstants.Key debugModifier = Compat.debugModifierKey();
         InputConstants.Key overlay = overlayMapping == null ? null : KeyMappingHelper.getBoundKeyOf(overlayMapping);
@@ -97,7 +106,9 @@ public final class Collector {
             }
             addWithModifiers(out, key.getName(), withAdded(mkb.modifiers(id), rule), id, name, source, group, when, off);
         }
+    }
 
+    private static void addExtras(List<Entry> out, Mkb mkb) {
         // Multi Key Bindings: extra bindings for an action, and its own toggle actions
         for (Mkb.Extra b : mkb.extras()) {
             String base = b.action().startsWith("multi.") ? b.action().substring("multi.".length()) : b.action();
@@ -111,16 +122,14 @@ public final class Collector {
             addWithModifiers(out, b.key(), withAdded(mods, rule), b.action(), b.name(), source, group,
                     off != null ? Situations.SWITCHED_OFF : Situations.of(rule, Situations.IN_WORLD), off);
         }
-
-        Malilib.collect(out);
-        Compat.addHardcodedDebug(out);
-        addFixed(out, o, mkb, debug);
-        return out;
     }
 
-    private static boolean hasKeyMapping(Options o, String id) {
-        for (KeyMapping km : o.keyMappings) if (km.getName().equals(id)) return true;
-        return false;
+    private static KeyMapping mapping(Options options, String id) {
+        KeyMapping match = null;
+        for (KeyMapping key : options.keyMappings) {
+            if (key.getName().equals(id)) match = key;
+        }
+        return match;
     }
 
     /**
@@ -130,52 +139,60 @@ public final class Collector {
      */
     private static void addFixed(List<Entry> out, Options o, Mkb mkb, Set<KeyMapping> debug) {
         for (Situations.Fixed f : Situations.fixed()) {
-            if (!"minecraft".equals(f.mod()) && !FabricLoader.getInstance().isModLoaded(f.mod())) continue;
-            if (f.unless() != null && hasKeyMapping(o, f.unless())) continue; // the mod made it a key binding
+            if (!applies(f, o)) continue;
             Situations.Rule rule = f.rule();
             Component name = Component.translatableWithFallback(f.name(), f.fallback());
             Component source = Component.literal(ModScreens.modName(f.mod()));
             Component off = offNote(rule);
             Component note = join(Component.translatable("keycaps.note.fixed", source), off);
             Set<String> when = off != null ? Situations.SWITCHED_OFF : Situations.of(rule, Situations.IN_WORLD);
-            String group = Groups.groupOf(f.id(), f.mod());
             rememberShares(f.id(), rule);
             if (f.whileHeld() != null) {
-                // the wheel or mouse movement while another binding's key is held (Leawind's Adjust Camera):
-                // a Ctrl / Alt / Shift key gives that layer (its side), any other key its own "X +" layer
-                KeyMapping held = null;
-                for (KeyMapping km : o.keyMappings) if (km.getName().equals(f.whileHeld())) held = km;
-                if (held == null || held.isUnbound()) continue;
-                String heldKey = KeyMappingHelper.getBoundKeyOf(held).getName();
-                for (String key : f.keys()) {
-                    if (Layer.ofModifier(heldKey) != null) {
-                        addWithModifiers(out, key, List.of(heldKey), f.id(), name, source, group, when, off);
-                    } else {
-                        out.add(new Entry(Layer.hold(heldKey), key, f.id(), name, source, group, off, when));
-                    }
-                }
+                addHeld(out, f, mapping(o, f.whileHeld()), name, source, when, off);
                 continue;
             }
+            String group = Groups.groupOf(f.id(), f.mod());
             if (f.with() == null) {
                 for (String key : f.keys()) {
                     // the wheel and mouse movement are no key bindings anywhere: no "fixed in" note for them
                     Component n = KeyboardShape.isMouseExtra(key) ? off : note;
                     addWithModifiers(out, key, withAdded(List.of(), rule), f.id(), name, source, group, when, n);
                 }
-                continue;
-            }
-            KeyMapping base = null;
-            for (KeyMapping km : o.keyMappings) if (km.getName().equals(f.with())) base = km;
-            if (base == null || base.isUnbound()) continue;
-            String key = KeyMappingHelper.getBoundKeyOf(base).getName();
-            if (debug.contains(base)) {
-                // an F3 combination with one more key held (Language Reload: F3 + Shift + J)
-                String added = Situations.addedModifier(rule);
-                Component held = added == null ? null
-                        : Component.translatable("keycaps.note.hold", io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(added)));
-                out.add(new Entry(Layer.F3, key, f.id(), name, source, group, join(held, note), when));
             } else {
-                addWithModifiers(out, key, withAdded(mkb.modifiers(f.with()), rule), f.id(), name, source, group, when, note);
+                KeyMapping base = mapping(o, f.with());
+                if (base == null || base.isUnbound()) continue;
+                String key = KeyMappingHelper.getBoundKeyOf(base).getName();
+                if (debug.contains(base)) {
+                    // an F3 combination with one more key held (Language Reload: F3 + Shift + J)
+                    String added = Situations.addedModifier(rule);
+                    Component held = added == null ? null
+                            : Component.translatable("keycaps.note.hold", io.github.hiveko.keycaps.Compat.keyDisplayName(InputConstants.getKey(added)));
+                    out.add(new Entry(Layer.F3, key, f.id(), name, source, group, join(held, note), when));
+                } else {
+                    addWithModifiers(out, key, withAdded(mkb.modifiers(f.with()), rule), f.id(), name, source, group, when, note);
+                }
+            }
+        }
+    }
+
+    private static boolean applies(Situations.Fixed fixed, Options options) {
+        if (!"minecraft".equals(fixed.mod()) && !FabricLoader.getInstance().isModLoaded(fixed.mod())) return false;
+        // A registered binding takes precedence over its fixed fallback.
+        return fixed.unless() == null || mapping(options, fixed.unless()) == null;
+    }
+
+    private static void addHeld(List<Entry> out, Situations.Fixed f, KeyMapping held, Component name,
+                                Component source, Set<String> when, Component off) {
+        // the wheel or mouse movement while another binding's key is held (Leawind's Adjust Camera):
+        // a Ctrl / Alt / Shift key gives that layer (its side), any other key its own "X +" layer
+        if (held == null || held.isUnbound()) return;
+        String group = Groups.groupOf(f.id(), f.mod());
+        String heldKey = KeyMappingHelper.getBoundKeyOf(held).getName();
+        for (String key : f.keys()) {
+            if (Layer.ofModifier(heldKey) != null) {
+                addWithModifiers(out, key, List.of(heldKey), f.id(), name, source, group, when, off);
+            } else {
+                out.add(new Entry(Layer.hold(heldKey), key, f.id(), name, source, group, off, when));
             }
         }
     }
@@ -346,7 +363,10 @@ public final class Collector {
             if (!present) return List.of();
             List<Extra> out = new ArrayList<>();
             try {
-                for (Object b : (Collection<?>) getKeyBindings.invoke(null)) {
+                if (!(getKeyBindings.invoke(null) instanceof Collection<?> bindings)) {
+                    throw new IllegalStateException("Expected a collection of key bindings");
+                }
+                for (Object b : bindings) {
                     if ((boolean) isUnbound.invoke(b)) continue;
                     InputConstants.Key key = (InputConstants.Key) getKey.invoke(b);
                     Object cat = getCategory.invoke(b);
@@ -399,9 +419,15 @@ public final class Collector {
         private void read(List<Entry> out) {
             try {
                 Object manager = getKeybindManager.invoke(null);
-                for (Object cat : (List<?>) getKeybindCategories.invoke(manager)) {
+                if (!(getKeybindCategories.invoke(manager) instanceof List<?> categories)) {
+                    throw new IllegalStateException("Expected a list of malilib categories");
+                }
+                for (Object cat : categories) {
                     String modName = (String) getModName.invoke(cat);
-                    for (Object hk : (List<?>) getHotkeys.invoke(cat)) {
+                    if (!(getHotkeys.invoke(cat) instanceof List<?> hotkeys)) {
+                        throw new IllegalStateException("Expected a list of malilib hotkeys");
+                    }
+                    for (Object hk : hotkeys) {
                         try {
                             add(out, modName, hk);
                         } catch (Throwable t) {

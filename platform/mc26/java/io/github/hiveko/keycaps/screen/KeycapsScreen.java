@@ -57,6 +57,7 @@ public class KeycapsScreen extends Screen {
     /** key name -> layer -> entries */
     private final Map<String, Map<Layer, List<Entry>>> byKey = new HashMap<>();
     private List<KeyboardShape.Cap> caps = List.of();
+    private MouseFrame mouseFrame;
     private final Set<String> capKeys = new HashSet<>();
     private List<Layer> layers = List.of();
     private Layer selected = Layer.NORMAL;
@@ -114,6 +115,13 @@ public class KeycapsScreen extends Screen {
                     .computeIfAbsent(e.layer(), l -> new ArrayList<>()).add(e);
         }
         tips = Tips.load(this::tipKeysOf);
+        collectLayers();
+        layoutKeyboard();
+        addTabs();
+        addFooter();
+    }
+
+    private void collectLayers() {
         Set<Layer> used = new LinkedHashSet<>();
         for (Entry e : entries) used.add(e.layer());
         layers = new ArrayList<>(List.of(Layer.NORMAL, Layer.CTRL, Layer.ALT));
@@ -125,7 +133,9 @@ public class KeycapsScreen extends Screen {
         holds.sort((a, b) -> Labels.keyLabel(a.holdKey).compareToIgnoreCase(Labels.keyLabel(b.holdKey)));
         layers.addAll(holds);
         if (!layers.contains(selected)) selected = Layer.NORMAL;
+    }
 
+    private void layoutKeyboard() {
         // window: the screen minus a margin (smaller screens: almost all of it)
         pw = width - 2 * MARGIN >= 320 ? width - 2 * MARGIN : width - 8;
         ph = height - 2 * MARGIN >= 220 ? height - 2 * MARGIN : height - 8;
@@ -154,6 +164,18 @@ public class KeycapsScreen extends Screen {
         // above the keypad the mouse has its movement frame; without the keypad movement is listed "elsewhere"
         if (capKeys.contains(KeyboardShape.WHEEL)) capKeys.add(KeyboardShape.MOVE);
 
+        // keyboard, with the "Elsewhere" line, the legend and the tip under it, centred between the tabs and the footer
+        kbX = px + (pw - kbW) / 2;
+        kbY = py + 38 + Math.max(0, (areaH - kbH) / 2);
+        mouseFrame = mouseBounds();
+        elsewhereY = kbY + kbH + 3;
+        legendY = elsewhereY + 11;
+        // the tip line halfway between the legend (two rows at most) and the footer buttons
+        int legendBottom = legendY + 19, footerTop = py + ph - 24;
+        tipY = legendBottom + Math.max(2, (footerTop - legendBottom - 9) / 2);
+    }
+
+    private void addTabs() {
         // tabs: one per modifier layer; the plain keys are shown when none is selected
         tabs.clear();
         int tabCount = Math.max(1, layers.size() - 1);
@@ -169,16 +191,9 @@ public class KeycapsScreen extends Screen {
             tx += tabW;
         }
         updateTabs();
+    }
 
-        // keyboard, with the "Elsewhere" line, the legend and the tip under it, centred between the tabs and the footer
-        kbX = px + (pw - kbW) / 2;
-        kbY = py + 38 + Math.max(0, (areaH - kbH) / 2);
-        elsewhereY = kbY + kbH + 3;
-        legendY = elsewhereY + 11;
-        // the tip line halfway between the legend (two rows at most) and the footer buttons
-        int legendBottom = legendY + 19, footerTop = py + ph - 24;
-        tipY = legendBottom + Math.max(2, (footerTop - legendBottom - 9) / 2);
-
+    private void addFooter() {
         // footer: keyboard shape, Key Binds, conflicts, smart check, caption size, Done
         int by = py + ph - 24;
         int[] fws = footerWidths(pw - 12 - 5 * 4);
@@ -389,16 +404,20 @@ public class KeycapsScreen extends Screen {
             InputConstants.Key dbg = Compat.debugModifierKey();
             polledLayer = dbg.getType() == Compat.KEYBOARD && Compat.isKeyDown(dbg.getValue()) ? Layer.F3 : null;
         }
-        polledSide = rAlt ? "key.keyboard.right.alt" // AltGr: see above
-                : lCtrl ? "key.keyboard.left.control"
-                : rCtrl ? "key.keyboard.right.control"
-                : lAlt ? "key.keyboard.left.alt"
-                : lShift ? "key.keyboard.left.shift"
-                : rShift ? "key.keyboard.right.shift"
-                : null;
+        polledSide = modifierSide(rAlt, lCtrl, rCtrl, lAlt, lShift, rShift);
         if (!java.util.Objects.equals(sideBefore, polledSide)) {
             conflicts.invalidate();
         }
+    }
+
+    private static String modifierSide(boolean rAlt, boolean lCtrl, boolean rCtrl, boolean lAlt,
+                                       boolean lShift, boolean rShift) {
+        if (rAlt) return "key.keyboard.right.alt";
+        if (lCtrl) return "key.keyboard.left.control";
+        if (rCtrl) return "key.keyboard.right.control";
+        if (lAlt) return "key.keyboard.left.alt";
+        if (lShift) return "key.keyboard.left.shift";
+        return rShift ? "key.keyboard.right.shift" : null;
     }
 
     /** After anything that can change bindings, settings or what is held: ask again and work the conflicts out again. */
@@ -440,10 +459,26 @@ public class KeycapsScreen extends Screen {
             mouseY = -1000;
         }
         // a hovered tip lights up its keys (the tip's place is from the last frame)
-        boolean overTip = !tips.isEmpty() && tipX0 >= 0 && mouseY >= tipY - 1 && mouseY < tipY + 9
-                && mouseX >= tipX0 && mouseX < tipX1;
+        boolean overTip = overTip(mouseX, mouseY);
         tipKeys = overTip ? currentTip().keys() : Set.of();
         hoveredKey = keyAt(mouseX, mouseY);
+        drawKeyboard(g, view, labelScale);
+        drawMouseFrame(g, view, mouseX, mouseY);
+        drawElsewhere(g, view, mouseX, mouseY, cs);
+        drawLegend(g, view, cs, mouseX, mouseY);
+        drawTip(g, mouseX, mouseY);
+        updateConflictsButton(view);
+
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
+
+        if (popup != null) {
+            popup.extract(g, realMouseX, realMouseY);
+        } else {
+            drawTooltip(g, mouseX, mouseY, overTip);
+        }
+    }
+
+    private void drawKeyboard(GuiGraphicsExtractor g, Layer view, float labelScale) {
         java.util.Set<String> drawn = new HashSet<>();
         for (KeyboardShape.Cap c : caps) {
             int x0 = kbX + Math.round(c.x() * unit), y0 = kbY + Math.round(c.y() * unit);
@@ -458,17 +493,10 @@ public class KeycapsScreen extends Screen {
                 g.outline(x0, y0, x1 - x0, y1 - y0, TIP_LIGHT);
             }
         }
-        drawMouseFrame(g, view, mouseX, mouseY);
-        drawElsewhere(g, view, mouseX, mouseY, cs);
-        drawLegend(g, view, cs, mouseX, mouseY);
-        drawTip(g, mouseX, mouseY);
-        updateConflictsButton(view);
+    }
 
-        super.extractRenderState(g, mouseX, mouseY, partialTick);
-
-        if (popup != null) {
-            popup.extract(g, realMouseX, realMouseY);
-        } else if (hoveredKey != null) {
+    private void drawTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean overTip) {
+        if (hoveredKey != null) {
             Compat.tooltip(g, font, keyTooltip(hoveredKey), mouseX, mouseY);
         } else if (hoveredElsewhere) {
             Compat.tooltip(g, font, elsewhereTooltip(), mouseX, mouseY);
@@ -488,25 +516,18 @@ public class KeycapsScreen extends Screen {
      * (not a button) shows its actions like a key's.
      */
     private void drawMouseFrame(GuiGraphicsExtractor g, Layer view, int mouseX, int mouseY) {
-        KeyboardShape.Cap first = null, last = null;
-        for (KeyboardShape.Cap c : caps) {
-            if (c.key().equals("key.mouse.left")) first = c;
-            if (c.key().equals("key.mouse.right")) last = c;
+        if (mouseFrame == null) return;
+        int x0 = mouseFrame.x0(), y0 = mouseFrame.y0(), x1 = mouseFrame.x1(), y1 = mouseFrame.y1();
+        if (hoveredKey == null && mouseFrame.contains(mouseX, mouseY)) {
+            hoveredKey = KeyboardShape.MOVE;
         }
-        if (first == null || last == null || first.y() > 0) return; // no keypad: movement is listed "elsewhere"
-        int m = Math.max(2, unit / 10);
-        int x0 = kbX + Math.round(first.x() * unit) - m, y0 = kbY + Math.round(first.y() * unit) - m;
-        int x1 = kbX + Math.round((last.x() + last.w()) * unit) - 1 + m, y1 = kbY + Math.round((last.y() + last.h()) * unit) - 1 + m;
-        boolean inside = mouseX >= x0 && mouseX < x1 && mouseY >= y0 && mouseY < y1;
-        if (inside && hoveredKey == null) hoveredKey = KeyboardShape.MOVE;
         boolean hover = KeyboardShape.MOVE.equals(hoveredKey);
 
         Entry e = shownEntry(KeyboardShape.MOVE, view);
         boolean active = e != null && !e.when().contains(Situations.OFF);
-        boolean conflict = isConflict(KeyboardShape.MOVE, view);
-        int color = hover ? 0xFFFFFFFF : tipKeys.contains(KeyboardShape.MOVE) ? TIP_LIGHT : conflict && e != null ? 0xFFE0453A
-                : active ? (Groups.color(e.group()) | 0xFF000000) : 0x60FFFFFF;
-        int w = active || hover || tipKeys.contains(KeyboardShape.MOVE) ? 2 : 1;
+        boolean highlighted = tipKeys.contains(KeyboardShape.MOVE);
+        int color = mouseFrameColor(e, hover, highlighted, active, view);
+        int w = active || hover || highlighted ? 2 : 1;
         g.fill(x0, y0, x1, y0 + w, color);
         g.fill(x0, y1 - w, x1, y1, color);
         g.fill(x0, y0, x0 + w, y1, color);
@@ -522,6 +543,33 @@ public class KeycapsScreen extends Screen {
         Compat.scale(g, fs);
         g.text(font, ellipsize(caption, maxW), 0, 0, active ? TEXT_DIM : TEXT_FAINT, false);
         Compat.pop(g);
+    }
+
+    private record MouseFrame(int x0, int y0, int x1, int y1) {
+        boolean contains(int x, int y) {
+            return x >= x0 && x < x1 && y >= y0 && y < y1;
+        }
+    }
+
+    private MouseFrame mouseBounds() {
+        KeyboardShape.Cap first = null, last = null;
+        for (KeyboardShape.Cap c : caps) {
+            if (c.key().equals("key.mouse.left")) first = c;
+            if (c.key().equals("key.mouse.right")) last = c;
+        }
+        if (first == null || last == null || first.y() > 0) return null; // no keypad: movement is listed "elsewhere"
+        int m = Math.max(2, unit / 10);
+        int x0 = kbX + Math.round(first.x() * unit) - m, y0 = kbY + Math.round(first.y() * unit) - m;
+        int x1 = kbX + Math.round((last.x() + last.w()) * unit) - 1 + m;
+        int y1 = kbY + Math.round((last.y() + last.h()) * unit) - 1 + m;
+        return new MouseFrame(x0, y0, x1, y1);
+    }
+
+    private int mouseFrameColor(Entry entry, boolean hover, boolean highlighted, boolean active, Layer view) {
+        if (hover) return 0xFFFFFFFF;
+        if (highlighted) return TIP_LIGHT;
+        if (entry != null && isConflict(KeyboardShape.MOVE, view)) return 0xFFE0453A;
+        return active ? Groups.color(entry.group()) | 0xFF000000 : 0x60FFFFFF;
     }
 
     /** The key's own label is drawn a little smaller: one screen pixel less per font pixel than the GUI scale. */
@@ -581,87 +629,77 @@ public class KeycapsScreen extends Screen {
             here = filtered(all);
         }
 
-        String caption = null;
-        int fill, textColor = TEXT;
-        Entry active = firstActive(here);
-        boolean lit = !here.isEmpty();
-        if (filterGroup != null && !conflictsOnly) {
-            // one colour group chosen: all its keys, also from the other layers; switched-off ones dark
-            List<Entry> mine = groupEntries(c.key(), view);
-            Entry first = firstActive(mine);
-            lit = first != null;
-            if (first == null && !mine.isEmpty()) first = mine.get(0);
-            if (first != null) {
-                caption = captionFor(first, view);
-                if (distinctIds(mine) > 1) caption = caption + " +" + (distinctIds(mine) - 1);
-            }
-            if (lit) {
-                fill = (Groups.color(first.group()) & 0x00FFFFFF) | 0xD8000000;
-            } else if (first != null) {
-                fill = 0xA0262B31;
-                textColor = TEXT_DIM;
-            } else {
-                fill = 0x80181C21;
-                textColor = TEXT_FAINT;
-            }
-        } else if (!here.isEmpty() && active == null) {
-            // bound, but every action on it is switched off now
-            fill = 0xA0262B31;
-            textColor = TEXT_DIM;
-            lit = false;
-            caption = captionFor(here.get(0), view);
-            if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
-        } else if (!here.isEmpty()) {
-            // the first action that is not switched off gives the colour and the caption, as in shownEntry
-            fill = (Groups.color(active.group()) & 0x00FFFFFF) | 0xD8000000;
-            caption = captionFor(active, view);
-            if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
-        } else if (!conflictsOnly && view == Layer.NORMAL && hasOtherLayers(c.key())) {
-            fill = 0xA0262B31;
-            textColor = TEXT_DIM;
-            Entry first = firstOtherLayer(c.key());
-            caption = captionFor(first, view);
-        } else {
-            fill = 0x80181C21;
-            textColor = TEXT_FAINT;
-        }
-        if (heldModifier) fill = 0xE05A4A14;
-
+        CapStyle style = capStyle(c.key(), view, here, all);
+        int fill = heldModifier ? 0xE05A4A14 : style.fill();
         g.fill(x0, y0, x1, y1, fill);
-        int border = hover ? 0xFFFFFFFF : conflict && !here.isEmpty() ? 0xFFE0453A : heldModifier ? 0xFFE8C34A : 0x50000000;
+        int border = borderColor(hover, conflict && !here.isEmpty(), heldModifier);
         g.outline(x0, y0, x1 - x0, y1 - y0, border);
-        if (!text) return fill;
+        if (text) {
+            int innerPx = x1 - x0 - 3;
+            drawKeyLabel(g, c.key(), x0, y0, innerPx, cs, style.lit());
+            if (style.caption() != null) drawAction(g, x0, y0, innerPx, y1 - y0 - 3, cs, style);
+        }
+        return fill;
+    }
 
+    private static int borderColor(boolean hover, boolean conflict, boolean heldModifier) {
+        if (hover) return 0xFFFFFFFF;
+        if (conflict) return 0xFFE0453A;
+        return heldModifier ? 0xFFE8C34A : 0x50000000;
+    }
+
+    private record CapStyle(int fill, int textColor, boolean lit, String caption) {}
+    private static final CapStyle EMPTY_CAP = new CapStyle(0x80181C21, TEXT_FAINT, false, null);
+
+    private CapStyle capStyle(String key, Layer view, List<Entry> here, List<Entry> all) {
+        if (filterGroup != null && !conflictsOnly) {
+            // The chosen group also includes actions from other layers.
+            here = groupEntries(key, view);
+            all = here;
+        } else if (here.isEmpty() && !conflictsOnly && view == Layer.NORMAL) {
+            Entry other = firstOtherLayer(key);
+            if (other != null) return new CapStyle(0xA0262B31, TEXT_DIM, false, captionFor(other, view));
+        }
+        if (here.isEmpty()) return EMPTY_CAP;
+        Entry active = firstActive(here);
+        String caption = captionFor(active == null ? here.get(0) : active, view);
+        int count = distinctIds(all);
+        if (count > 1) caption += " +" + (count - 1);
+        if (active == null) return new CapStyle(0xA0262B31, TEXT_DIM, false, caption);
+        return new CapStyle((Groups.color(active.group()) & 0x00FFFFFF) | 0xD8000000, TEXT, true, caption);
+    }
+
+    private void drawKeyLabel(GuiGraphicsExtractor g, String key, int x0, int y0, int innerPx, float cs, boolean lit) {
         // key label, top left
-        int innerPx = x1 - x0 - 3;
         Compat.push(g);
         Compat.translate(g, x0 + 2, y0 + 2);
         Compat.scale(g, cs);
-        String label = font.plainSubstrByWidth(Labels.keyLabel(c.key()), (int) (innerPx / cs));
+        String label = font.plainSubstrByWidth(Labels.keyLabel(key), (int) (innerPx / cs));
         g.text(font, label, 0, 0, lit ? 0xFFFFFFFF : TEXT_DIM, false);
         Compat.pop(g);
+    }
+
+    private void drawAction(GuiGraphicsExtractor g, int x0, int y0, int innerPx, int innerHeight, float cs, CapStyle style) {
         // action name under it, in smaller text (caption size setting), as many lines as fit (at most 3)
-        if (caption != null) {
-            float fs = functionScale();
-            float labelH = (font.lineHeight - 1) * cs + 1;
-            int innerW = (int) (innerPx / fs);
-            float lineH = font.lineHeight * fs;
-            int maxLines = Math.max(1, Math.min(3, (int) ((y1 - y0 - 3 - labelH) / lineH)));
-            List<FormattedCharSequence> lines = font.split(Component.literal(caption), innerW);
-            int n = Math.min(lines.size(), maxLines);
-            Compat.push(g);
-            Compat.translate(g, x0 + 2, y0 + 2 + labelH);
-            Compat.scale(g, fs);
-            for (int i = 0; i < n; i++) {
-                FormattedCharSequence line = lines.get(i);
-                if (i == n - 1 && lines.size() > n) {
-                    line = Component.literal(ellipsize(lastLineText(caption, lines, i), innerW)).getVisualOrderText();
-                }
-                g.text(font, line, 0, font.lineHeight * i, textColor, false);
+        String caption = style.caption();
+        float fs = functionScale();
+        float labelH = (font.lineHeight - 1) * cs + 1;
+        int innerW = (int) (innerPx / fs);
+        float lineH = font.lineHeight * fs;
+        int maxLines = Math.max(1, Math.min(3, (int) ((innerHeight - labelH) / lineH)));
+        List<FormattedCharSequence> lines = font.split(Component.literal(caption), innerW);
+        int n = Math.min(lines.size(), maxLines);
+        Compat.push(g);
+        Compat.translate(g, x0 + 2, y0 + 2 + labelH);
+        Compat.scale(g, fs);
+        for (int i = 0; i < n; i++) {
+            FormattedCharSequence line = lines.get(i);
+            if (i == n - 1 && lines.size() > n) {
+                line = Component.literal(ellipsize(lastLineText(caption, lines, i), innerW)).getVisualOrderText();
             }
-            Compat.pop(g);
+            g.text(font, line, 0, font.lineHeight * i, style.textColor(), false);
         }
-        return fill;
+        Compat.pop(g);
     }
 
     private String lastLineText(String caption, List<FormattedCharSequence> lines, int index) {
@@ -772,10 +810,6 @@ public class KeycapsScreen extends Screen {
     /** With Smart on, the debug combinations (F3 +) only show while the F3 + layer is shown. */
     private static boolean hidden(Layer l, Layer view) {
         return l == Layer.F3 && view != Layer.F3 && KeycapsConfig.smartConflicts();
-    }
-
-    private boolean hasOtherLayers(String key) {
-        return firstOtherLayer(key) != null;
     }
 
     /** The first action on this key in another layer (that the colour filter lets through), or null. */
@@ -934,26 +968,30 @@ public class KeycapsScreen extends Screen {
         int x = px + 6 + Math.max(0, (maxW - rowW) / 2);
         for (int i = 0; i < row.size(); i++) {
             if (x + widths[i] > px + pw - 6) break; // a very narrow window: the rest does not fit
-            String id = row.get(i).id();
-            Component name = Component.translatable("keycaps.group." + id);
-            boolean chosen = id.equals(filterGroup);
-            boolean faded = filterGroup != null && !chosen;
-            LegendHit hit = new LegendHit(x - 1, y - 1, x + widths[i] + 1, y + 9, id);
+            LegendHit hit = new LegendHit(x - 1, y - 1, x + widths[i] + 1, y + 9, row.get(i).id());
             legendHits.add(hit);
-            // hovered: underlined and bright like a link, so it reads as something to click
-            boolean hovered = hit.contains(mouseX, mouseY);
-            if (hovered) hoveredLegend = id;
-            int color = Groups.color(id);
-            g.fill(x, y + 1, x + 6, y + 7, faded && !hovered ? (color & 0x00FFFFFF) | 0x60000000 : color);
-            if (chosen || hovered) g.outline(x - 1, y, 8, 8, chosen ? 0xFFFFFFFF : 0xB0FFFFFF);
-            Compat.push(g);
-            Compat.translate(g, x + 8, y + 1);
-            Compat.scale(g, cs);
-            g.text(font, chosen || hovered ? name.copy().withStyle(ChatFormatting.UNDERLINE) : name, 0, 0,
-                    chosen || hovered ? TEXT : faded ? TEXT_FAINT : TEXT_DIM, false);
-            Compat.pop(g);
+            drawLegendItem(g, hit, cs, hit.contains(mouseX, mouseY));
             x += widths[i] + gap;
         }
+    }
+
+    private void drawLegendItem(GuiGraphicsExtractor g, LegendHit hit, float cs, boolean hovered) {
+        int x = hit.x0() + 1, y = hit.y0() + 1;
+        String id = hit.id();
+        Component name = Component.translatable("keycaps.group." + id);
+        boolean chosen = id.equals(filterGroup);
+        boolean faded = filterGroup != null && !chosen;
+        boolean emphasized = chosen || hovered;
+        if (hovered) hoveredLegend = id;
+        int color = Groups.color(id);
+        g.fill(x, y + 1, x + 6, y + 7, faded && !hovered ? (color & 0x00FFFFFF) | 0x60000000 : color);
+        if (emphasized) g.outline(x - 1, y, 8, 8, chosen ? 0xFFFFFFFF : 0xB0FFFFFF);
+        Compat.push(g);
+        Compat.translate(g, x + 8, y + 1);
+        Compat.scale(g, cs);
+        g.text(font, emphasized ? name.copy().withStyle(ChatFormatting.UNDERLINE) : name, 0, 0,
+                emphasized ? TEXT : faded ? TEXT_FAINT : TEXT_DIM, false);
+        Compat.pop(g);
     }
 
     private Tips.Tip currentTip() {
@@ -979,7 +1017,21 @@ public class KeycapsScreen extends Screen {
         int x = px + 6 + (pw - 12 - lineW) / 2;
         tipX0 = x;
         tipX1 = x + lineW;
-        boolean over = popup == null && mouseY >= tipY - 1 && mouseY < tipY + 9 && mouseX >= tipX0 && mouseX < tipX1;
+        drawTipText(g, tip, label, overTip(mouseX, mouseY));
+        if (!arrows) return;
+        prevX = tipX0 - 6 - arrowW;
+        nextX = tipX1 + 6;
+        g.text(font, "◀", prevX, tipY, overArrow(prevX, arrowW, mouseX, mouseY) ? TEXT : TEXT_DIM, false);
+        g.text(font, "▶", nextX, tipY, overArrow(nextX, arrowW, mouseX, mouseY) ? TEXT : TEXT_DIM, false);
+    }
+
+    private boolean overTip(double mouseX, double mouseY) {
+        return popup == null && !tips.isEmpty() && tipX0 >= 0 && mouseY >= tipY - 1
+                && mouseY < tipY + 9 && mouseX >= tipX0 && mouseX < tipX1;
+    }
+
+    private void drawTipText(GuiGraphicsExtractor g, Tips.Tip tip, String label, boolean over) {
+        int x = tipX0;
         g.text(font, label, x, tipY, 0xFFE8C34A, false);
         x += font.width(label);
         for (Tips.Part p : tip.parts()) {
@@ -994,11 +1046,6 @@ public class KeycapsScreen extends Screen {
             g.text(font, p.text(), x, tipY, color, false);
             x += w;
         }
-        if (!arrows) return;
-        prevX = tipX0 - 6 - arrowW;
-        nextX = tipX1 + 6;
-        g.text(font, "◀", prevX, tipY, overArrow(prevX, arrowW, mouseX, mouseY) ? TEXT : TEXT_DIM, false);
-        g.text(font, "▶", nextX, tipY, overArrow(nextX, arrowW, mouseX, mouseY) ? TEXT : TEXT_DIM, false);
     }
 
     private boolean overArrow(int x, int w, double mouseX, double mouseY) {
@@ -1071,29 +1118,11 @@ public class KeycapsScreen extends Screen {
         boolean full = !KeycapsConfig.smartConflicts();
         List<Component> out = new ArrayList<>();
         out.add(Labels.keyName(key).copy().withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
-        boolean any = false;
         Layer shown = view();
         for (Layer l : layers) {
-            // a modifier layer shown (its tab, or the key held): only that layer's actions
-            if (hidden(l, shown) || (shown != Layer.NORMAL && l != shown
-                    && !(l == Layer.NORMAL && isViewModifier(key, shown)))) continue;
-            List<Entry> list = on(key, l);
-            Set<String> clash = clashingIds(key, l);
-            for (Entry e : list) {
-                if (filterGroup != null && !e.group().equals(filterGroup)) continue;
-                any = true;
-                MutableComponent line = Component.empty().append(prefixFor(e, l)).append(e.name().copy());
-                line = line.withStyle(clash.contains(e.id()) ? ChatFormatting.RED
-                        : e.when().contains(Situations.OFF) ? ChatFormatting.GRAY : ChatFormatting.WHITE);
-                line.append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY));
-                // the 10-second hold is part of how the key works: shown with Smart on too
-                Component when = full || e.when().contains("hold_10s") ? whenText(e) : null;
-                if (when != null) line.append(Component.literal(" · ").append(when).withStyle(ChatFormatting.DARK_GRAY));
-                out.add(line);
-                if (full && e.note() != null) out.add(Component.literal("   ").append(e.note()).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
-            }
+            if (showsLayer(key, l, shown)) appendLayer(out, key, l, full);
         }
-        if (!any) out.add(Component.translatable("keycaps.tooltip.nothing").withStyle(ChatFormatting.GRAY));
+        if (out.size() == 1) out.add(Component.translatable("keycaps.tooltip.nothing").withStyle(ChatFormatting.GRAY));
         if (!full) return out;
         Layer view = view();
         String mod = ModScreens.modOf(shownEntry(key, view));
@@ -1103,6 +1132,28 @@ public class KeycapsScreen extends Screen {
             out.add(Component.translatable("keycaps.tooltip.rightclick").withStyle(ChatFormatting.DARK_GRAY));
         }
         return out;
+    }
+
+    private boolean showsLayer(String key, Layer layer, Layer shown) {
+        if (hidden(layer, shown)) return false;
+        return shown == Layer.NORMAL || layer == shown || (layer == Layer.NORMAL && isViewModifier(key, shown));
+    }
+
+    private void appendLayer(List<Component> out, String key, Layer l, boolean full) {
+        List<Entry> list = on(key, l);
+        Set<String> clash = clashingIds(key, l);
+        for (Entry e : list) {
+            if (filterGroup != null && !e.group().equals(filterGroup)) continue;
+            MutableComponent line = Component.empty().append(prefixFor(e, l)).append(e.name().copy());
+            line = line.withStyle(clash.contains(e.id()) ? ChatFormatting.RED
+                    : e.when().contains(Situations.OFF) ? ChatFormatting.GRAY : ChatFormatting.WHITE);
+            line.append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY));
+            // the 10-second hold is part of how the key works: shown with Smart on too
+            Component when = full || e.when().contains("hold_10s") ? whenText(e) : null;
+            if (when != null) line.append(Component.literal(" · ").append(when).withStyle(ChatFormatting.DARK_GRAY));
+            out.add(line);
+            if (full && e.note() != null) out.add(Component.literal("   ").append(e.note()).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+        }
     }
 
     /** When the action works, unless it is just "in the world" (most actions): "in menus", "in chat", … */
@@ -1244,33 +1295,34 @@ public class KeycapsScreen extends Screen {
             return true;
         }
         if (super.mouseClicked(event, doubleClick)) return true;
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && !tips.isEmpty()) {
-            // the tip line: ◀ the tip before, ▶ or the tip itself the next one
-            int arrowW = Math.max(font.width("◀"), font.width("▶"));
-            int step = 0;
-            if (overArrow(prevX, arrowW, event.x(), event.y())) step = -1;
-            else if (overArrow(nextX, arrowW, event.x(), event.y())) step = 1;
-            else if (tipX0 >= 0 && event.y() >= tipY - 1 && event.y() < tipY + 9 && event.x() >= tipX0 && event.x() < tipX1) step = 1;
-            if (step != 0) {
-                tipOffset += step;
-                minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                        net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
-                return true;
-            }
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        if (clickTip(event) || clickLegend(event)) {
+            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                    net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            return true;
         }
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            for (LegendHit hit : legendHits) {
-                if (!hit.contains(event.x(), event.y())) continue;
-                filterGroup = hit.id().equals(filterGroup) ? null : hit.id();
-                if (filterGroup != null) conflictsOnly = false;
-                minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                        net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
-                return true;
-            }
-        }
-        if (hoveredKey != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            // a malilib hotkey (Litematica, MiniHUD, Tweakeroo, …) opens its own mod's settings
-            if (!ModScreens.open(shownEntry(hoveredKey, view()), this)) openKeyBinds();
+        if (hoveredKey == null) return false;
+        // a malilib hotkey (Litematica, MiniHUD, Tweakeroo, …) opens its own mod's settings
+        if (!ModScreens.open(shownEntry(hoveredKey, view()), this)) openKeyBinds();
+        return true;
+    }
+
+    private boolean clickTip(MouseButtonEvent event) {
+        if (tips.isEmpty()) return false;
+        // the tip line: ◀ the tip before, ▶ or the tip itself the next one
+        int arrowW = Math.max(font.width("◀"), font.width("▶"));
+        int step = 0;
+        if (overArrow(prevX, arrowW, event.x(), event.y())) step = -1;
+        else if (overArrow(nextX, arrowW, event.x(), event.y()) || overTip(event.x(), event.y())) step = 1;
+        tipOffset += step;
+        return step != 0;
+    }
+
+    private boolean clickLegend(MouseButtonEvent event) {
+        for (LegendHit hit : legendHits) {
+            if (!hit.contains(event.x(), event.y())) continue;
+            filterGroup = hit.id().equals(filterGroup) ? null : hit.id();
+            if (filterGroup != null) conflictsOnly = false;
             return true;
         }
         return false;
