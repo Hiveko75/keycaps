@@ -17,7 +17,7 @@ public final class KeyboardShape {
     public record Cap(String key, float x, float y, float w, float h) {}
 
     /** Width without the numeric keypad (tenkeyless) and with it. */
-    public static final float WIDTH = 18.25f;
+    public static final float WIDTH_COMPACT = 18.25f;
     public static final float WIDTH_NUMPAD = 22.5f;
     public static final float HEIGHT = 6.5f;
 
@@ -38,7 +38,7 @@ public final class KeyboardShape {
     private KeyboardShape() {}
 
     public static float width(boolean numpad) {
-        return numpad ? WIDTH_NUMPAD : WIDTH;
+        return numpad ? WIDTH_NUMPAD : WIDTH_COMPACT;
     }
 
     public static List<Cap> caps(boolean iso, boolean numpad) {

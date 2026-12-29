@@ -120,7 +120,7 @@ First version, for Minecraft 26.3, 26.2, 26.1.2, 1.21.11 and 1.21.1.
   debug combinations, Multi Key Bindings' extra bindings and modifiers, and malilib hotkeys (MiniHUD,
   Tweakeroo, Litematica, …). The plain keyboard shows single keys only; combinations have their own tabs:
   Ctrl / Alt / Shift +, F3 +, and one tab per first key of a sequence ("B +" for Litematica's B, C; "Z +"
-  for Tweakeroo's Z, 1). Holding that key shows its tab. Litematica, Tweakeroo, MiniHUD and Axiom have their
+  for Tweakeroo's Z, 1). Select the tab for an ordinary sequence key. Litematica, Tweakeroo, MiniHUD and Axiom have their
   own colours.
 - **Filters:** clicking a colour in the legend shows only that group's keys (click it again for all keys);
   the **Conflicts: N** button shows only the keys whose actions clash in the layer shown.

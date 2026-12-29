@@ -7,7 +7,7 @@
 set -euo pipefail
 mc="$1"; shift
 prop() { grep "^$1=" gradle.properties | cut -d= -f2; }
-if [ "$mc" = "26.4" ]; then
+if [[ "$mc" == "26.4" ]]; then
   wrapper=gradle/wrapper/gradle-wrapper.properties
   cp "$wrapper" "$wrapper.keep"
   trap 'mv "$wrapper.keep" "$wrapper"' EXIT

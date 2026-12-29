@@ -21,7 +21,22 @@ import java.util.Set;
  *               Alt + Q), or null
  */
 public record Entry(Layer layer, String key, String id, Component name, Component source, String group, Component note,
-                    Set<String> when, String side, String also) {
+                    Set<String> when, String side, String also, Chord chord) {
+    public Entry(Layer layer, String key, String id, Component name, Component source, String group, Component note,
+                 Set<String> when, String side, String also) {
+        this(layer, key, id, name, source, group, note, when, side, also, null);
+    }
+
+    Entry withChord(Chord input) {
+        return new Entry(layer, key, id, name, source, group, note, when, side, also, input);
+    }
+
+    public boolean compatible(Entry other) {
+        if (id.equals(other.id)) return false;
+        if (chord != null && other.chord != null) return chord.overlaps(other.chord);
+        return worksWith(other.side) && java.util.Objects.equals(also, other.also);
+    }
+
     public Entry(Layer layer, String key, String id, Component name, Component source, String group, Component note,
                  Set<String> when) {
         this(layer, key, id, name, source, group, note, when, null, null);

@@ -16,10 +16,10 @@ final class Labels {
      * have no translation); each language adds its own in its language file: {@code keycaps.strip.prefixes} and
      * {@code keycaps.strip.suffixes}, separated by "|" ("Öffne " / " umschalten").
      */
-    private static final List<String> PREFIXES = List.of("toggle ", "open ", "show ", "switch ", "key ", "keybind ");
+    private static final List<String> ENGLISH_PREFIXES = List.of("toggle ", "open ", "show ", "switch ", "key ", "keybind ");
     /** The language's own words, read again when the language changes. */
     private static Language cachedFor;
-    private static List<String> prefixes = PREFIXES, suffixes = List.of();
+    private static List<String> prefixes = ENGLISH_PREFIXES, suffixes = List.of();
 
     private Labels() {}
 
@@ -80,7 +80,7 @@ final class Labels {
     private static void loadWords() {
         Language language = Language.getInstance();
         if (language == cachedFor) return;
-        List<String> p = new ArrayList<>(PREFIXES);
+        List<String> p = new ArrayList<>(ENGLISH_PREFIXES);
         p.addAll(words(language, "keycaps.strip.prefixes"));
         prefixes = p;
         suffixes = words(language, "keycaps.strip.suffixes");

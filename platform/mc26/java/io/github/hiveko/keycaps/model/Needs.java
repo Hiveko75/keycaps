@@ -66,7 +66,7 @@ public final class Needs {
                 return Optional.ofNullable(f.get(null));
             }
             // a field of the object in a static field (Scroll Walk: ScrollWalk.config.modEnabled), read each time
-            return Optional.of(new Path(f, null, java.util.Arrays.copyOfRange(path, 1, path.length)));
+            return Optional.of(new Path(f, null, List.of(path).subList(1, path.length)));
         } catch (ClassNotFoundException e) {
             return Optional.empty(); // the mod is not installed
         } catch (Throwable t) {
@@ -76,9 +76,9 @@ public final class Needs {
     }
 
     /** A static field, optionally followed by fields of the object in it ({@code config.modEnabled}). */
-    private record Path(Field root, Field plain, String... rest) {
+    private record Path(Field root, Field plain, List<String> rest) {
         Path(Field root, Field plain) {
-            this(root, plain, new String[0]);
+            this(root, plain, List.of());
         }
 
         Object read() throws ReflectiveOperationException {

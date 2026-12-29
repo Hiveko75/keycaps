@@ -1,6 +1,8 @@
 package io.github.hiveko.keycaps.screen;
 
 import io.github.hiveko.keycaps.Compat;
+import io.github.hiveko.keycaps.model.Conflicts;
+import io.github.hiveko.keycaps.model.Conflicts.Pair;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.hiveko.keycaps.Keycaps;
@@ -12,7 +14,6 @@ import io.github.hiveko.keycaps.model.KeyboardShape;
 import io.github.hiveko.keycaps.model.Layer;
 import io.github.hiveko.keycaps.model.ModScreens;
 import io.github.hiveko.keycaps.model.Situations;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -107,6 +108,7 @@ public class KeycapsScreen extends Screen {
         forgetCached();
         entries = Collector.collect();
         byKey.clear();
+        conflicts = new Conflicts(entries);
         for (Entry e : entries) {
             byKey.computeIfAbsent(e.key(), k -> new HashMap<>())
                     .computeIfAbsent(e.layer(), l -> new ArrayList<>()).add(e);
@@ -364,7 +366,8 @@ public class KeycapsScreen extends Screen {
     private Layer polledLayer;
     private String polledSide;
     /** Whether a key makes a conflict on a layer, kept until a click, a key press or another held modifier. */
-    private final Map<String, Boolean> conflictCache = new HashMap<>();
+    private final Map<String, List<Pair>> conflictCache = new HashMap<>();
+    private Conflicts conflicts;
 
     /**
      * Asks the system which modifier keys are held, at most once every two milliseconds: one frame asks for the
@@ -394,7 +397,9 @@ public class KeycapsScreen extends Screen {
                 : lShift ? "key.keyboard.left.shift"
                 : rShift ? "key.keyboard.right.shift"
                 : null;
-        if (!java.util.Objects.equals(sideBefore, polledSide)) conflictCache.clear();
+        if (!java.util.Objects.equals(sideBefore, polledSide)) {
+            conflictCache.clear();
+        }
     }
 
     /** After anything that can change bindings, settings or what is held: ask again and work the conflicts out again. */
@@ -579,6 +584,7 @@ public class KeycapsScreen extends Screen {
 
         String caption = null;
         int fill, textColor = TEXT;
+        Entry active = firstActive(here);
         boolean lit = !here.isEmpty();
         if (filterGroup != null && !conflictsOnly) {
             // one colour group chosen: all its keys, also from the other layers; switched-off ones dark
@@ -599,7 +605,7 @@ public class KeycapsScreen extends Screen {
                 fill = 0x80181C21;
                 textColor = TEXT_FAINT;
             }
-        } else if (!here.isEmpty() && firstActive(here) == null) {
+        } else if (!here.isEmpty() && active == null) {
             // bound, but every action on it is switched off now
             fill = 0xA0262B31;
             textColor = TEXT_DIM;
@@ -608,7 +614,6 @@ public class KeycapsScreen extends Screen {
             if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
         } else if (!here.isEmpty()) {
             // the first action that is not switched off gives the colour and the caption, as in shownEntry
-            Entry active = firstActive(here);
             fill = (Groups.color(active.group()) & 0x00FFFFFF) | 0xD8000000;
             caption = captionFor(active, view);
             if (distinctIds(all) > 1) caption = caption + " +" + (distinctIds(all) - 1);
@@ -678,49 +683,17 @@ public class KeycapsScreen extends Screen {
         return font.plainSubstrByWidth(s, Math.max(0, maxWidth - font.width("…"))) + "…";
     }
 
-    /** Two different actions on one key in one layer, and whether they count as a conflict. */
-    private record Pair(Entry a, Entry b, boolean together, boolean marked, String stored) {
-        boolean counts() {
-            return together && !marked;
-        }
-    }
-
-    /**
-     * Every pair of different actions on this key in this layer. "together": they can fire at the same time
-     * (always, with the smart check off); "marked": right-clicked as not a conflict.
-     */
     private List<Pair> pairs(String key, Layer layer) {
-        Map<String, Entry> byId = new LinkedHashMap<>();
-        for (Entry e : on(key, layer)) byId.putIfAbsent(e.id(), e);
-        List<Entry> list = new ArrayList<>(byId.values());
-        List<Pair> out = new ArrayList<>();
-        boolean smart = KeycapsConfig.smartConflicts();
-        for (int i = 0; i < list.size(); i++) {
-            for (int j = i + 1; j < list.size(); j++) {
-                Entry a = list.get(i), b = list.get(j);
-                if (a.side() != null && b.side() != null && !a.side().equals(b.side())) continue; // left vs right
-                // different combinations (Ctrl + Q and Ctrl + Alt + Q) never fire together
-                if (!java.util.Objects.equals(a.also(), b.also())) continue;
-                String stored = KeycapsConfig.pair(layer.id, key, a.id(), b.id());
-                boolean together = !smart || (Situations.overlap(a.when(), b.when()) && !Collector.madeToShare(a, b));
-                out.add(new Pair(a, b, together, KeycapsConfig.notConflict(stored), stored));
-            }
-        }
-        return out;
+        pollKeys();
+        String cacheKey = layer.id + '\n' + key;
+        List<Pair> cached = conflictCache.get(cacheKey);
+        if (cached != null) return cached;
+        List<Pair> result = conflicts.pairs(on(key, layer), heldSide());
+        conflictCache.put(cacheKey, result);
+        return result;
     }
 
     private boolean isConflict(String key, Layer layer) {
-        pollKeys(); // empties the kept answers when another modifier is held
-        String cacheKey = layer.id + '\n' + key;
-        Boolean known = conflictCache.get(cacheKey);
-        if (known != null) return known;
-        boolean conflict = conflictNow(key, layer);
-        conflictCache.put(cacheKey, conflict);
-        return conflict;
-    }
-
-    private boolean conflictNow(String key, Layer layer) {
-        if (distinctIds(on(key, layer)) < 2) return false;
         for (Pair p : pairs(key, layer)) if (p.counts()) return true;
         return false;
     }
@@ -728,7 +701,6 @@ public class KeycapsScreen extends Screen {
     /** The actions on this key and layer that are part of a conflict (red in the hover text). */
     private Set<String> clashingIds(String key, Layer layer) {
         Set<String> out = new HashSet<>();
-        if (distinctIds(on(key, layer)) < 2) return out;
         for (Pair p : pairs(key, layer)) {
             if (!p.counts()) continue;
             out.add(p.a().id());
@@ -889,8 +861,8 @@ public class KeycapsScreen extends Screen {
         List<String> items = new ArrayList<>();
         for (Map.Entry<String, Map<Layer, List<Entry>>> k : byKey.entrySet()) {
             if (capKeys.contains(k.getKey())) continue;
-            List<Entry> l = k.getValue().get(view);
-            if (l == null || (conflictsOnly && !isConflict(k.getKey(), view))) continue;
+            List<Entry> l = on(k.getKey(), view);
+            if (l.isEmpty() || (conflictsOnly && !isConflict(k.getKey(), view))) continue;
             l = filtered(l);
             if (l.isEmpty()) continue;
             items.add(Labels.keyName(k.getKey()).getString() + ": " + Labels.caption(l.get(0)));
@@ -912,7 +884,8 @@ public class KeycapsScreen extends Screen {
         for (Map.Entry<String, Map<Layer, List<Entry>>> k : sorted.entrySet()) {
             for (Layer l : layers) {
                 if (hidden(l, view()) || (view() != Layer.NORMAL && l != view())) continue;
-                for (Entry e : k.getValue().getOrDefault(l, List.of())) {
+                if (conflictsOnly && !isConflict(k.getKey(), l)) continue;
+                for (Entry e : filtered(on(k.getKey(), l))) {
                     out.add(Component.empty().append(prefixFor(e, l)).append(Labels.keyName(k.getKey())).append(": ")
                             .append(e.name()).append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY)));
                 }
@@ -1132,7 +1105,7 @@ public class KeycapsScreen extends Screen {
         String mod = ModScreens.modOf(shownEntry(key, view));
         out.add((mod != null ? Component.translatable("keycaps.tooltip.click.mod", ModScreens.modName(mod))
                 : Component.translatable("keycaps.tooltip.click")).withStyle(ChatFormatting.DARK_GRAY));
-        if (distinctIds(on(key, view)) > 1) {
+        if (!pairs(key, view).isEmpty()) {
             out.add(Component.translatable("keycaps.tooltip.rightclick").withStyle(ChatFormatting.DARK_GRAY));
         }
         return out;
@@ -1200,13 +1173,13 @@ public class KeycapsScreen extends Screen {
             return mx >= x && mx < x + w && my >= y && my < y + h;
         }
 
-        private int rowAt(double my) {
+        private int rowAt(double my, int count) {
             int top = y + 6 + 11;
             if (my < top) return -1;
             int i = (int) ((my - top) / ROW);
             if (i >= visibleRows) return -1;
             i += firstRow;
-            return i < pairs(key, layer).size() ? i : -1;
+            return i < count ? i : -1;
         }
 
         /** The mouse wheel: moves a list that does not fit by one row per step. */
@@ -1221,7 +1194,7 @@ public class KeycapsScreen extends Screen {
             g.outline(x, y, w, h, 0xFFFFFFFF);
             g.text(font, ellipsize(title().getString(), w - 12), x + 6, y + 6, TEXT, false);
             List<Pair> list = pairs(key, layer);
-            int hover = contains(mouseX, mouseY) ? rowAt(mouseY) : -1;
+            int hover = contains(mouseX, mouseY) ? rowAt(mouseY, list.size()) : -1;
             if (list.size() > visibleRows) {
                 // a thin bar at the right edge: where the shown rows are in the whole list
                 int trackTop = y + 6 + 11, trackH = visibleRows * ROW - 2;
@@ -1246,8 +1219,8 @@ public class KeycapsScreen extends Screen {
         /** Ticks or unticks the pair under the mouse; true when the click was inside the list. */
         boolean click(double mx, double my) {
             if (!contains(mx, my)) return false;
-            int i = rowAt(my);
             List<Pair> list = pairs(key, layer);
+            int i = rowAt(my, list.size());
             if (i >= 0 && list.get(i).together()) {
                 Pair p = list.get(i);
                 KeycapsConfig.setNotConflict(p.stored(), !p.marked());
@@ -1272,7 +1245,7 @@ public class KeycapsScreen extends Screen {
             return true;
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && hoveredKey != null
-                && distinctIds(on(hoveredKey, view())) > 1) {
+                && !pairs(hoveredKey, view()).isEmpty()) {
             popup = new PairsPopup(hoveredKey, view(), (int) event.x(), (int) event.y());
             return true;
         }
@@ -1327,7 +1300,7 @@ public class KeycapsScreen extends Screen {
             popup = null;
             return true;
         }
-        if (Keycaps.openKey != null && !Keycaps.openKey.isUnbound() && Compat.matches(Keycaps.openKey, event)) {
+        if (Keycaps.openBinding() != null && !Keycaps.openBinding().isUnbound() && Compat.matches(Keycaps.openBinding(), event)) {
             onClose();
             return true;
         }

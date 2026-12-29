@@ -54,6 +54,8 @@ jobs:
             fi
             echo "::endgroup::"
           done
+      - name: Test binding conflicts on each analysis classpath
+        run: bash .github/sonar/tests.sh
       - name: Map coverage and source roots
         run: python3 .github/sonar/analysis.py configure
       - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0

@@ -19,7 +19,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -62,7 +62,7 @@ final class Tips {
 
     private static final Pattern KEY = Pattern.compile("\\{key:([^}]+)}");
     /** Moves on with every opening, so each map shows the next tip; starts somewhere random. */
-    private static int opened = new Random().nextInt(1 << 16);
+    private static int opened = ThreadLocalRandom.current().nextInt(1 << 16);
     private static boolean warned;
 
     private Tips() {}
@@ -145,7 +145,7 @@ final class Tips {
     private static String language() {
         try {
             String l = Minecraft.getInstance().getLanguageManager().getSelected();
-            return l == null ? "en_us" : l.toLowerCase(Locale.ROOT);
+            return l.toLowerCase(Locale.ROOT);
         } catch (RuntimeException | LinkageError e) {
             return "en_us";
         }

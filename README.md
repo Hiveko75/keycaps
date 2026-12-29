@@ -1,6 +1,6 @@
 # Keycaps
 
-A visual keyboard map of your key bindings, for Fabric. **1.0.0 in testing.**
+A visual keyboard map of your key bindings, for Fabric.
 
 Press **Home** (changeable in Key Binds) in game, on the title screen or on the pause screen. What it does:
 - A full keyboard with the numeric keypad (left out when the window is too small), drawn in a window that
@@ -11,7 +11,7 @@ Press **Home** (changeable in Key Binds) in game, on the title screen or on the 
   **malilib** hotkeys (MiniHUD, Tweakeroo, Litematica, …): single keys on the plain keyboard,
   combinations on their own tabs ("B +" for Litematica's B, C sequences; "Z +" for Tweakeroo's Z, 1).
 - Layers for Ctrl +, Alt +, Shift + and F3 + combinations and for malilib sequences (B +, Z +, …);
-  holding the real key switches layer. Litematica, Tweakeroo, MiniHUD and Axiom have their own colours.
+  hold a modifier or the debug key to switch layers. Select ordinary sequence keys such as B and Z using their tabs. Litematica, Tweakeroo, MiniHUD and Axiom have their own colours.
 - Clicking a key opens Key Binds; for Litematica, MiniHUD, Tweakeroo and other malilib hotkeys it opens that
   mod's own settings (hotkeys tab).
 - Click a colour in the legend to see only those keys (click again for all); **Conflicts** shows only the
@@ -92,13 +92,22 @@ English ones ("Toggle ", "Open ", …) always apply.
 One jar per Minecraft version: `keycaps-*+mc26.4.jar`, `+mc26.3`, `+mc26.2`, `+mc26.1.2`, `+mc1.21.11`,
 `+mc1.21.1` (1.21 and 1.21.1). Needs Fabric API.
 
+## Releases
+
+A new version uses the version in `gradle.properties` and its matching changelog section.
+For a development replacement, first confirm that the current files have never been published
+on Modrinth, including through packs. Supply the existing tag's full commit as `development_sha`.
+The release workflow checks all six files, Modrinth file hashes and Vanilla Finest pack indexes
+before replacement. If publication status is uncertain, stop. A published version requires a new
+version and tag.
+
 ## Building
 
 GitHub Actions: *Build* builds every jar; *Release* builds them and publishes a release with the
-version's `CHANGELOG.md` section as notes. Locally (Java 25 and 21):
+version's `CHANGELOG.md` section as notes. The workflows use Java 25 and 21 and select the required Gradle and Loom versions through the helper below.
 
 ```
-./gradlew build -Pmc=26.3        # or 26.4, 26.2, 26.1.2 -> build/libs
+bash .github/mc-gradle.sh 26.4 build -Pmc=26.4  # use the same target in both positions
 ./gradlew -p mc1.21.11 build     # -> mc1.21.11/build/libs
 ./gradlew -p mc1.21.1 build      # -> mc1.21.1/build/libs
 ```

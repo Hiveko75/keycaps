@@ -42,6 +42,7 @@ public final class Situations {
     public static final String WORLD = "world", MENU = "menu", CHAT = "chat", PASSIVE = "passive";
     /** The action needs an option that is switched off now, so it does nothing (from a rule's "needs"). */
     public static final String OFF = "off";
+    public static final Set<String> IN_MENU = Set.of(MENU);
     public static final Set<String> IN_WORLD = Set.of(WORLD);
     public static final Set<String> WORLD_AND_MENU = Set.of(WORLD, MENU);
     public static final Set<String> SWITCHED_OFF = Set.of(OFF);
@@ -53,6 +54,7 @@ public final class Situations {
      */
     public record Rule(Pattern pattern, Set<String> when, String adds, List<String> needs, List<String> shares) {}
 
+    private static final Pattern FIXED_PATTERN = Pattern.compile("$^");
     private static final List<Rule> RULES = new ArrayList<>();
     private static final List<Fixed> FIXED = new ArrayList<>();
 
@@ -109,7 +111,7 @@ public final class Situations {
             for (JsonElement r : root.getAsJsonArray("fixed")) {
                 try {
                     JsonObject o = r.getAsJsonObject();
-                    Rule rule = new Rule(Pattern.compile("$^"), whenOf(o), addsOf(o), strings(o, "needs"), strings(o, "shares"));
+                    Rule rule = new Rule(FIXED_PATTERN, whenOf(o), addsOf(o), strings(o, "needs"), strings(o, "shares"));
                     FIXED.add(new Fixed(o.get("id").getAsString(), o.has("mod") ? o.get("mod").getAsString() : "minecraft",
                             o.has("name") ? o.get("name").getAsString() : o.get("id").getAsString(),
                             o.has("fallback") ? o.get("fallback").getAsString() : o.get("id").getAsString(),

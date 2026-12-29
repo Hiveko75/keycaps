@@ -273,13 +273,12 @@ public final class Collector {
     static final class Mkb {
         record Extra(String id, String action, String key, Component name, String category) {}
 
-        private static Mkb instance;
+        private static final Mkb INSTANCE = new Mkb();
         private final boolean present;
         private Method getAllModifiers, getKeyBindings, getId, getAction, getKey, getTranslationKey, getCategory, isUnbound;
 
         static Mkb get() {
-            if (instance == null) instance = new Mkb();
-            return instance;
+            return INSTANCE;
         }
 
         private Mkb() {
@@ -363,28 +362,47 @@ public final class Collector {
     static final class Malilib {
         private static final Component SOURCE_FALLBACK = Component.literal("malilib");
 
-        private static Method getKeybindManager, getKeybindCategories, getModName, getHotkeys, getKeybind, getKeys,
-                getSettings, getContext, getName, getPrettyName;
+        private final Method getKeybindManager, getKeybindCategories, getModName, getHotkeys, getKeybind, getKeys,
+                getSettings, getContext, getName, getPrettyName, orderSensitive, allowExtra;
+
+        private Malilib() throws ReflectiveOperationException {
+            // methods taken from the public interfaces, so the classes behind them may be anything
+            getKeybindManager = Class.forName("fi.dy.masa.malilib.event.InputEventHandler").getMethod("getKeybindManager");
+            getKeybindCategories = Class.forName("fi.dy.masa.malilib.hotkeys.IKeybindManager").getMethod("getKeybindCategories");
+            Class<?> cat = Class.forName("fi.dy.masa.malilib.hotkeys.KeybindCategory");
+            getModName = cat.getMethod("getModName");
+            getHotkeys = cat.getMethod("getHotkeys");
+            getKeybind = Class.forName("fi.dy.masa.malilib.hotkeys.IHotkey").getMethod("getKeybind");
+            Class<?> keybind = Class.forName("fi.dy.masa.malilib.hotkeys.IKeybind");
+            getKeys = keybind.getMethod("getKeys");
+            getSettings = keybind.getMethod("getSettings");
+            getContext = Class.forName("fi.dy.masa.malilib.hotkeys.KeybindSettings").getMethod("getContext");
+            Class<?> config = Class.forName("fi.dy.masa.malilib.config.IConfigBase");
+            getName = config.getMethod("getName");
+            getPrettyName = config.getMethod("getPrettyName");
+            orderSensitive = optional(getSettings.getReturnType(), "isOrderSensitive");
+            allowExtra = optional(getSettings.getReturnType(), "getAllowExtraKeys");
+        }
+
+        private static Method optional(Class<?> type, String name) {
+            try {
+                return type.getMethod(name);
+            } catch (NoSuchMethodException absent) {
+                return null;
+            }
+        }
 
         static void collect(List<Entry> out) {
             if (!FabricLoader.getInstance().isModLoaded("malilib")) return;
             try {
-                if (getKeybindManager == null) {
-                    // methods taken from the public interfaces, so the classes behind them may be anything
-                    getKeybindManager = Class.forName("fi.dy.masa.malilib.event.InputEventHandler").getMethod("getKeybindManager");
-                    getKeybindCategories = Class.forName("fi.dy.masa.malilib.hotkeys.IKeybindManager").getMethod("getKeybindCategories");
-                    Class<?> cat = Class.forName("fi.dy.masa.malilib.hotkeys.KeybindCategory");
-                    getModName = cat.getMethod("getModName");
-                    getHotkeys = cat.getMethod("getHotkeys");
-                    getKeybind = Class.forName("fi.dy.masa.malilib.hotkeys.IHotkey").getMethod("getKeybind");
-                    Class<?> keybind = Class.forName("fi.dy.masa.malilib.hotkeys.IKeybind");
-                    getKeys = keybind.getMethod("getKeys");
-                    getSettings = keybind.getMethod("getSettings");
-                    getContext = Class.forName("fi.dy.masa.malilib.hotkeys.KeybindSettings").getMethod("getContext");
-                    Class<?> config = Class.forName("fi.dy.masa.malilib.config.IConfigBase");
-                    getName = config.getMethod("getName");
-                    getPrettyName = config.getMethod("getPrettyName");
-                }
+                new Malilib().read(out);
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                warnOnce("malilib methods", failure);
+            }
+        }
+
+        private void read(List<Entry> out) {
+            try {
                 Object manager = getKeybindManager.invoke(null);
                 for (Object cat : (List<?>) getKeybindCategories.invoke(manager)) {
                     String modName = (String) getModName.invoke(cat);
@@ -405,16 +423,19 @@ public final class Collector {
          * One malilib hotkey. A single key goes on the plain keyboard. Combinations get their own tabs, so the
          * plain keyboard stays single keys only: Ctrl / Alt / Shift + key go to those layers, debug key + key
          * to the F3 layer, and a sequence that starts with an ordinary key (Litematica's B, C) to that key's
-         * "B +" layer. Other sequences (two ordinary keys before the last) are left out.
+         * "B +" layer. Additional held keys appear beside the action name.
          */
-        private static void add(List<Entry> out, String modName, Object hotkey) throws Exception {
+        private void add(List<Entry> out, String modName, Object hotkey) throws Exception {
             Object keybind = getKeybind.invoke(hotkey);
             List<?> keys = (List<?>) getKeys.invoke(keybind);
             if (keys == null || keys.isEmpty()) return;
-            Object context = getContext.invoke(getSettings.invoke(keybind));
-            if (context instanceof Enum<?> e && "GUI".equals(e.name())) return; // only inside its own screens
-            // malilib says where a hotkey works: INGAME (no screen open) or ANY (also in screens)
-            boolean anywhere = context instanceof Enum<?> e && "ANY".equals(e.name());
+            Object settings = getSettings.invoke(keybind);
+            Object context = getContext.invoke(settings);
+            Set<String> defaults = switch (context instanceof Enum<?> e ? e.name() : "") {
+                case "GUI" -> Situations.IN_MENU;
+                case "ANY" -> Situations.WORLD_AND_MENU;
+                default -> Situations.IN_WORLD;
+            };
 
             List<String> names = new ArrayList<>();
             for (Object k : keys) {
@@ -427,7 +448,7 @@ public final class Collector {
 
             String hotkeyName = (String) getName.invoke(hotkey);
             String pretty = (String) getPrettyName.invoke(hotkey);
-            String id = modName.toLowerCase().replace(' ', '_') + ":" + hotkeyName;
+            String id = modName.toLowerCase(java.util.Locale.ROOT).replace(' ', '_') + ":" + hotkeyName;
             Component source = modName.isEmpty() ? SOURCE_FALLBACK : Component.literal(modName);
             String group = Groups.groupOf(id, modName);
             Component name = Component.literal(pretty);
@@ -436,8 +457,10 @@ public final class Collector {
             rememberShares(id, rule);
             Component off = offNote(rule);
             Set<String> when = off != null ? Situations.SWITCHED_OFF
-                    : Situations.of(rule, anywhere ? Situations.WORLD_AND_MENU : Situations.IN_WORLD);
+                    : Situations.of(rule, defaults);
 
+            Chord chord = new Chord(names, orderSensitive == null || (boolean) orderSensitive.invoke(settings),
+                    allowExtra != null && (boolean) allowExtra.invoke(settings));
             List<String> ordinary = new ArrayList<>();
             for (String h : held) if (Layer.ofModifier(h) == null) ordinary.add(h);
             if (ordinary.isEmpty()) {
@@ -456,6 +479,7 @@ public final class Collector {
                 rest.remove(first);
                 out.add(new Entry(layer, main, id, name, source, group, off, when, null, heldText(rest)));
             }
+            out.set(out.size() - 1, out.getLast().withChord(chord));
         }
 
         /**

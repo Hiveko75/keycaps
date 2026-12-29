@@ -24,7 +24,11 @@ public class Keycaps implements ClientModInitializer {
     public static final String MOD_ID = "keycaps";
     public static final Logger LOGGER = LoggerFactory.getLogger("Keycaps");
 
-    public static KeyMapping openKey;
+    private static KeyMapping openKey;
+
+    public static KeyMapping openBinding() {
+        return openKey;
+    }
 
     /** Other mods' screens where the open key works too (by class name, so those mods stay optional). */
     private static final java.util.Set<String> OPEN_ON = java.util.Set.of(
