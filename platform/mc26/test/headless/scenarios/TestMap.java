@@ -20,7 +20,7 @@ import java.util.List;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 
 /** Exercise the real map and configuration readers without a game window or player files. */
-public final class MapTest {
+public final class TestMap {
     private static final int RED = 0xffe0453a;
     private static final int GOLD = 0xffe8c34a;
     private static final int BLUE = 0xff1166cc;
@@ -28,7 +28,7 @@ public final class MapTest {
 
     public static void main(String[] args) throws IOException {
         var config = Files.createDirectory(Path.of(System.getProperty("keycaps.testDir"), "keycaps"));
-        var test = new MapTest();
+        var test = new TestMap();
         KeycapsConfig.setShape(KeycapsConfig.Shape.ISO);
         test.invalidSections(config);
         test.configure(config);
@@ -180,7 +180,7 @@ public final class MapTest {
     private void resize() {
         Rect mouse = frame().fills.stream().filter(r -> r.w() > 90 && r.h() == 2).findFirst().orElseThrow();
         assert draw(mouse.x(), mouse.y()).tooltip.stream().anyMatch(t -> t.contains(KeyboardShape.MOVE));
-        screen.resize(340, 250);
+        screen.resize(430, 250);
         assert frame().fills.stream().noneMatch(r -> r.w() > 90 && r.h() == 2);
         assert frame().labels.stream().anyMatch(t -> t.contains(KeyboardShape.MOVE));
         screen.resize(1000, 600);

@@ -9,7 +9,7 @@ public final class Minecraft {
     public Minecraft getWindow() { return this; }
     public int getGuiScale() { return 2; }
     public Minecraft getSoundManager() { return this; }
-    public void play(Object sound) { clicks++; }
-    private int clicks;
-    public int clicks() { return clicks; }
+    private final java.util.List<Object> played = new java.util.ArrayList<>();
+    public void play(Object sound) { played.add(sound); }
+    public int clicks() { return played.size(); }
 }

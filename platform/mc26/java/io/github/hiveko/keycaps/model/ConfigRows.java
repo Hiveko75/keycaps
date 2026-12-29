@@ -22,7 +22,7 @@ final class ConfigRows {
             try {
                 accept.accept(row.getAsJsonObject());
             } catch (RuntimeException invalid) {
-                Keycaps.LOGGER.warn("Skipping invalid Keycaps entry {}[{}]", field, index, invalid);
+                Keycaps.LOGGER.warn("Skipping invalid Keycaps entry {}[{}] ({})", field, index, invalid.getClass().getSimpleName());
             }
             index++;
         }
