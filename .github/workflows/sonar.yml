@@ -3,18 +3,19 @@ name: SonarQube
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: sonar-main
+  group: sonar-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   analyze:
-    if: github.repository == 'Hiveko75/keycaps'
+    if: github.repository == 'Hiveko75/keycaps' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
