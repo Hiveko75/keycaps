@@ -78,16 +78,35 @@ public final class TestConflicts {
         }
     }
 
-    private static void malformedConfig() {
-        var bad = com.google.gson.JsonParser.parseString("""
-                {"with":null,"row":"first","when":["world",null]}
+    private static void fieldDiagnostics() {
+        var group = com.google.gson.JsonParser.parseString("""
+                {"id":"group","color":"#012345","row":2.0}
                 """).getAsJsonObject();
-        expectFieldError("with", () -> ConfigRows.optional(bad, "with", null));
-        expectFieldError("row", () -> ConfigRows.optionalInt(bad, "row", 1));
-        expectFieldError("when[1]", () -> Situations.parseRule(null, bad));
-        assert ConfigRows.optional(bad, "mod", "minecraft").equals("minecraft");
-        assert ConfigRows.optionalInt(bad, "missing", 1) == 1;
+        assert Groups.parseGroup(group).row() == 2;
+        group.addProperty("row", "2");
+        assert Groups.parseGroup(group).row() == 2;
+        group.addProperty("row", 2.5);
+        expectFieldError("row", () -> Groups.parseGroup(group));
+        group.addProperty("row", 2147483648L);
+        expectFieldError("row", () -> Groups.parseGroup(group));
+        group.addProperty("row", "first");
+        expectFieldError("row", () -> Groups.parseGroup(group));
+        group.remove("row");
+        assert Groups.parseGroup(group).row() == 1;
+        group.addProperty("color", "bad!");
+        expectFieldError("color", () -> Groups.parseGroup(group));
 
+        var bad = com.google.gson.JsonParser.parseString("""
+                {"id":"action","key":"space","with":null,"when":["world",null]}
+                """).getAsJsonObject();
+        expectFieldError("when[1]", () -> Situations.parseFixed(bad));
+        bad.remove("when");
+        expectFieldError("with", () -> Situations.parseFixed(bad));
+        bad.remove("with");
+        assert Situations.parseFixed(bad).mod().equals("minecraft");
+    }
+
+    private static void malformedConfig() {
         var config = com.google.gson.JsonParser.parseString("""
                 {"groups": {}, "rules": null, "fixed": false}
                 """).getAsJsonObject();
@@ -128,6 +147,7 @@ public final class TestConflicts {
     public static void main(String[] args) throws ReflectiveOperationException {
         settings();
         contextOverrides();
+        fieldDiagnostics();
         malformedConfig();
         options();
         assert KeyboardShape.width(false) < KeyboardShape.width(true);

@@ -94,7 +94,7 @@ public final class Situations {
         RULES.clear();
         FIXED.clear();
         if (root == null) return;
-        ConfigRows.read("situations.json", root, "fixed", Situations::addFixed);
+        ConfigRows.read("situations.json", root, "fixed", o -> FIXED.add(parseFixed(o)));
         ConfigRows.read("situations.json", root, "rules", o ->
                 RULES.add(parseRule(Pattern.compile(ConfigRows.required(o, "match")), o)));
     }
@@ -119,15 +119,15 @@ public final class Situations {
         return root;
     }
 
-    private static void addFixed(JsonObject o) {
+    static Fixed parseFixed(JsonObject o) {
         Rule rule = parseRule(FIXED_PATTERN, o);
         String id = ConfigRows.required(o, "id");
-        FIXED.add(new Fixed(id, ConfigRows.optional(o, "mod", "minecraft"),
+        return new Fixed(id, ConfigRows.optional(o, "mod", "minecraft"),
                 ConfigRows.optional(o, "name", id),
                 ConfigRows.optional(o, "fallback", id),
                 strings(o, "key"), ConfigRows.optional(o, "with", null), rule,
                 ConfigRows.optional(o, "unless", null),
-                ConfigRows.optional(o, "while", null)));
+                ConfigRows.optional(o, "while", null));
     }
 
     static Rule parseRule(Pattern pattern, JsonObject o) {

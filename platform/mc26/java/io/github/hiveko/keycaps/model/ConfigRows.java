@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.hiveko.keycaps.Keycaps;
 
+import java.math.BigDecimal;
 import java.util.function.Consumer;
 
 /** Keep valid sibling sections and entries when a player edits a configuration file. */
@@ -39,8 +40,11 @@ public final class ConfigRows {
     static int optionalInt(JsonObject row, String name, int fallback) {
         if (!row.has(name)) return fallback;
         try {
-            return Integer.parseInt(required(row, name));
-        } catch (NumberFormatException invalid) {
+            String text = required(row, name);
+            // JSON numbers can spell an integer as 2.0. Never truncate a fractional row.
+            if (row.getAsJsonPrimitive(name).isNumber()) return new BigDecimal(text).intValueExact();
+            return Integer.parseInt(text);
+        } catch (NumberFormatException | ArithmeticException invalid) {
             throw new IllegalArgumentException("Expected an integer for " + name, invalid);
         }
     }

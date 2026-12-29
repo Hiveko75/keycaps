@@ -656,17 +656,17 @@ public class KeycapsScreen extends Screen {
             // The chosen group also includes actions from other layers.
             here = groupEntries(key, view);
             all = here;
-        } else if (here.isEmpty() && !conflictsOnly && view == Layer.NORMAL) {
-            Entry other = firstOtherLayer(key);
-            if (other != null) return new CapStyle(0xA0262B31, TEXT_DIM, false, captionFor(other, view));
         }
-        if (here.isEmpty()) return EMPTY_CAP;
-        Entry active = firstActive(here);
-        String caption = captionFor(active == null ? here.get(0) : active, view);
+        Entry choice = selectEntry(key, view, here);
+        if (choice == null) return EMPTY_CAP;
+        String caption = captionFor(choice, view);
+        if (view == Layer.NORMAL && choice.layer() != view && filterGroup == null) {
+            return new CapStyle(0xA0262B31, TEXT_DIM, false, caption);
+        }
         int count = distinctIds(all);
         if (count > 1) caption += " +" + (count - 1);
-        if (active == null) return new CapStyle(0xA0262B31, TEXT_DIM, false, caption);
-        return new CapStyle((Groups.color(active.group()) & 0x00FFFFFF) | 0xD8000000, TEXT, true, caption);
+        if (choice.when().contains(Situations.OFF)) return new CapStyle(0xA0262B31, TEXT_DIM, false, caption);
+        return new CapStyle((Groups.color(choice.group()) & 0x00FFFFFF) | 0xD8000000, TEXT, true, caption);
     }
 
     private void drawKeyLabel(GuiGraphicsExtractor g, String key, int x0, int y0, int innerPx, float cs, boolean lit) {
@@ -747,22 +747,24 @@ public class KeycapsScreen extends Screen {
         return ids.size();
     }
 
-    /** The action the key shows (its caption): first in the layer shown, else the grey one from another layer. */
+    /** Choose the same action for the click target and tooltip as for the caption. */
     private Entry shownEntry(String key, Layer view) {
-        if (filterGroup != null && !conflictsOnly) {
-            List<Entry> mine = groupEntries(key, view);
-            Entry first = firstActive(mine);
-            return first != null ? first : mine.isEmpty() ? null : mine.get(0);
-        }
-        List<Entry> all = on(key, view);
-        List<Entry> here = conflictsOnly && !isConflict(key, view) ? List.of() : filtered(all);
-        if (!here.isEmpty()) {
-            // an action that is switched off gives the caption only when nothing else is on the key
-            Entry active = firstActive(here);
-            return active != null ? active : here.get(0);
-        }
-        if (!conflictsOnly && view == Layer.NORMAL) return firstOtherLayer(key);
-        return null;
+        if (filterGroup != null && !conflictsOnly) return preferred(groupEntries(key, view));
+        if (conflictsOnly && !isConflict(key, view)) return null;
+        return selectEntry(key, view, filtered(on(key, view)));
+    }
+
+    private static Entry preferred(List<Entry> entries) {
+        if (entries.isEmpty()) return null;
+        Entry active = firstActive(entries);
+        return active != null ? active : entries.getFirst();
+    }
+
+    private Entry selectEntry(String key, Layer view, List<Entry> here) {
+        Entry local = preferred(here);
+        if (view != Layer.NORMAL || conflictsOnly || filterGroup != null) return local;
+        if (local != null && !local.when().contains(Situations.OFF)) return local;
+        return firstOtherLayer(key, local);
     }
 
     /** The entries the colour filter lets through (all of them without a filter). */
@@ -813,8 +815,7 @@ public class KeycapsScreen extends Screen {
     }
 
     /** Prefer an active action across visible layers, keeping the first disabled action as a fallback. */
-    private Entry firstOtherLayer(String key) {
-        Entry fallback = null;
+    private Entry firstOtherLayer(String key, Entry fallback) {
         for (Layer l : layers) {
             if (l == Layer.NORMAL || hidden(l, Layer.NORMAL)) continue;
             List<Entry> entries = filtered(on(key, l));
@@ -894,9 +895,9 @@ public class KeycapsScreen extends Screen {
             if (capKeys.contains(k.getKey())) continue;
             List<Entry> l = on(k.getKey(), view);
             if (l.isEmpty() || (conflictsOnly && !isConflict(k.getKey(), view))) continue;
-            l = filtered(l);
-            if (l.isEmpty()) continue;
-            items.add(Labels.keyName(k.getKey()).getString() + ": " + Labels.caption(l.get(0)));
+            Entry choice = preferred(filtered(l));
+            if (choice == null) continue;
+            items.add(Labels.keyName(k.getKey()).getString() + ": " + Labels.caption(choice));
         }
         if (items.isEmpty()) return;
         items.sort(String::compareTo);

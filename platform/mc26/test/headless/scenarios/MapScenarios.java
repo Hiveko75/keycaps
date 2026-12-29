@@ -42,6 +42,7 @@ public final class MapScenarios {
         test.legend();
         test.tips();
         test.resize();
+        test.actionPriority(config);
         System.out.println("Headless Keycaps screen checks passed");
     }
 
@@ -227,6 +228,43 @@ public final class MapScenarios {
             checkStep(TIP_LABEL, 1);
         }
         assert Minecraft.getInstance().clicks() == before + 3 * TIP_ORDER.size();
+    }
+
+    private void actionPriority(Path config) throws IOException {
+        // Use a separate layout so the extra Elsewhere entries cannot truncate the resize scenario.
+        Files.writeString(config.resolve("situations.json"), """
+                {"fixed":[
+                   {"id":"disabled","key":"key.keyboard.h","when":"off"},
+                   {"id":"altaction","key":"key.keyboard.h","adds":"alt"},
+                   {"id":"idle","key":"key.keyboard.d","when":"off"},
+                   {"id":"off1","key":"key.keyboard.f18","when":"off"},
+                   {"id":"on2","key":"key.keyboard.f18"},
+                   {"id":"off3","key":"key.keyboard.f17","when":"off"}]}
+                """);
+        screen.resize(1000, 600);
+        var plain = frame();
+        assert plain.labels.contains("Alt: altaction") : plain.labels;
+        assert !plain.labels.contains("disabled");
+        var h = plain.keys.stream().filter(k -> k.label().equals("h")).findFirst().orElseThrow();
+        assert h.fill().color() == 0xa0262b31;
+        var elsewhere = plain.labels.stream().filter(l -> l.contains("f18:")).findFirst().orElseThrow();
+        assert elsewhere.contains("f18: on2") && !elsewhere.contains("off1") : elsewhere;
+        assert elsewhere.contains("f17: off3") : elsewhere;
+
+        // Smart hides the active F3 + D action until debug shortcuts are visible.
+        assert plain.labels.contains("idle");
+        screen.button("keycaps.button.smart").press();
+        var debug = frame();
+        assert debug.labels.stream().anyMatch(l -> l.startsWith("f3: ")) : debug.labels;
+        assert !debug.labels.contains("idle");
+        screen.button("keycaps.button.smart").press();
+
+        Rect swatch = frame().fills.stream().filter(r -> r.color() == BLUE && r.w() == 6).findFirst().orElseThrow();
+        assert click(swatch.x(), swatch.y(), MOUSE_BUTTON_LEFT);
+        var filtered = frame();
+        assert filtered.labels.contains("Alt: altaction +1") : filtered.labels;
+        assert filtered.keys.stream().anyMatch(k -> k.label().equals("h") && k.fill().color() == 0xd81166cc);
+        assert click(swatch.x(), swatch.y(), MOUSE_BUTTON_LEFT);
     }
 
     private void resize() {

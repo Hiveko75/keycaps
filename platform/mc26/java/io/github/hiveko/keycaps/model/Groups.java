@@ -65,16 +65,19 @@ public final class Groups {
         GROUPS.clear();
         RULES.clear();
         if (root != null) {
-            ConfigRows.read("groups.json", root, "groups", Groups::addGroup);
+            ConfigRows.read("groups.json", root, "groups", o -> {
+                Group group = parseGroup(o);
+                GROUPS.put(group.id(), group);
+            });
             ConfigRows.read("groups.json", root, "rules", Groups::addRule);
         }
         GROUPS.putIfAbsent(OTHER, new Group(OTHER, 0xFF5D6B7A, 1));
     }
 
-    private static void addGroup(JsonObject o) {
+    static Group parseGroup(JsonObject o) {
         String id = ConfigRows.required(o, "id");
         int row = ConfigRows.optionalInt(o, "row", 1);
-        GROUPS.put(id, new Group(id, parseColor(ConfigRows.required(o, "color")), row));
+        return new Group(id, parseColor(ConfigRows.required(o, "color")), row);
     }
 
     private static void addRule(JsonObject o) {
@@ -100,7 +103,11 @@ public final class Groups {
 
     private static int parseColor(String s) {
         String hex = s.startsWith("#") ? s.substring(1) : s;
-        int v = (int) Long.parseLong(hex, 16);
-        return hex.length() <= 6 ? 0xFF000000 | v : v;
+        try {
+            int v = (int) Long.parseLong(hex, 16);
+            return hex.length() <= 6 ? 0xFF000000 | v : v;
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Expected a hexadecimal value for color", invalid);
+        }
     }
 }
