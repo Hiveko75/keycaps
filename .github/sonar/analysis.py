@@ -37,7 +37,8 @@ def api(endpoint, **params):
 
 
 def latest():
-    return api("project_analyses/search", project=PROJECT, ps=1)["analyses"][0]
+    analyses = api("project_analyses/search", project=PROJECT, ps=1)["analyses"]
+    return analyses[0] if analyses else {"key": ""}
 
 
 def modules():
@@ -62,6 +63,8 @@ def configure():
         "sonar.tests": ",".join(tests),
         "sonar.python.version": "3.13,3.14",
         "sonar.python.coverage.reportPaths": "build/sonar/python.xml",
+        # The root scanner also needs a bytecode directory for Java caching.
+        "sonar.java.binaries": str((OUTPUT / "26.3" / "main").resolve()),
         "sonar.sourceEncoding": "UTF-8",
     }
     names = []
