@@ -202,10 +202,13 @@ public final class MapScenarios {
 
     private void tips() {
         int before = Minecraft.getInstance().clicks();
+        int initial = tipIndex(frame());
         // Visit every tip regardless of the initial random offset. Use fresh bounds for each click.
         for (int i = 0; i < TIP_ORDER.size(); i++) {
             var current = frame();
-            if (tipIndex(current) == 0) {
+            int expected = (initial + i) % TIP_ORDER.size();
+            assert tipIndex(current) == expected;
+            if (expected == 0) {
                 var label = current.position(TIP_LABEL);
                 assert draw(label.x(), label.y()).outlines.stream().anyMatch(r -> r.color() == 0xffffd84a);
             }
