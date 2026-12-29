@@ -1158,7 +1158,7 @@ public class KeycapsScreen extends Screen {
 
     /** When the action works, unless it is just "in the world" (most actions): "in menus", "in chat", … */
     private static Component whenText(Entry e) {
-        if (e.when().equals(Situations.IN_WORLD)) return null;
+        if (e.when().isEmpty() || e.when().equals(Situations.IN_WORLD)) return null;
         MutableComponent out = Component.empty();
         boolean first = true;
         for (String s : e.when()) {

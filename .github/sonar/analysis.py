@@ -83,10 +83,17 @@ def configure():
         settings[prefix + "java.jdkHome"] = os.environ[f"JAVA_HOME_{java}_X64"]
         settings[prefix + "java.binaries"] = str(out / "main")
         settings[prefix + "java.libraries"] = libs
-        settings[prefix + "coverage.jacoco.xmlReportPaths"] = str(out / "jacoco.xml")
+        reports = [out / "jacoco.xml"]
+        if folder.name == "mc26" and (out / "screen.xml").is_file():
+            reports.append(out / "screen.xml")
+
+        settings[prefix + "coverage.jacoco.xmlReportPaths"] = ",".join(map(str, reports))
         if (folder / "test").is_dir():
             settings[prefix + "tests"] = "test"
-            settings[prefix + "java.test.binaries"] = f"{out / 'test'},{out / 'main'}"
+            binaries = [out / "test", out / "main"]
+            if (out / "ui").is_dir():
+                binaries.append(out / "ui")
+            settings[prefix + "java.test.binaries"] = ",".join(map(str, binaries))
             settings[prefix + "java.test.libraries"] = libs
         print(f"{folder} uses Minecraft {version}, Java {java}")
     settings["sonar.modules"] = ",".join(names)

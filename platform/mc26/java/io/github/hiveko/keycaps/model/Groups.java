@@ -1,8 +1,6 @@
 package io.github.hiveko.keycaps.model;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.hiveko.keycaps.Keycaps;
 import net.fabricmc.loader.api.FabricLoader;
@@ -44,8 +42,6 @@ public final class Groups {
 
     /** (Re)reads the groups; called every time the screen opens, so edits show without a restart. */
     public static void load() {
-        GROUPS.clear();
-        RULES.clear();
         JsonObject root = null;
         Path f = file();
         if (Files.exists(f)) {
@@ -62,25 +58,27 @@ public final class Groups {
                 Keycaps.LOGGER.error("Could not read the built-in groups", e);
             }
         }
+        load(root);
+    }
+
+    static void load(JsonObject root) {
+        GROUPS.clear();
+        RULES.clear();
         if (root != null) {
-            JsonArray groups = root.getAsJsonArray("groups");
-            if (groups != null) for (JsonElement g : groups) {
-                JsonObject o = g.getAsJsonObject();
-                String id = o.get("id").getAsString();
-                int row = o.has("row") ? o.get("row").getAsInt() : 1;
-                GROUPS.put(id, new Group(id, parseColor(o.get("color").getAsString()), row));
-            }
-            JsonArray rules = root.getAsJsonArray("rules");
-            if (rules != null) for (JsonElement r : rules) {
-                JsonObject o = r.getAsJsonObject();
-                try {
-                    RULES.add(new Rule(o.get("group").getAsString(), Pattern.compile(o.get("match").getAsString())));
-                } catch (Exception e) {
-                    Keycaps.LOGGER.warn("Skipping a group rule that is not a valid pattern: {}", o, e);
-                }
-            }
+            ConfigRows.read(root, "groups", Groups::addGroup);
+            ConfigRows.read(root, "rules", Groups::addRule);
         }
         GROUPS.putIfAbsent(OTHER, new Group(OTHER, 0xFF5D6B7A, 1));
+    }
+
+    private static void addGroup(JsonObject o) {
+        String id = o.get("id").getAsString();
+        int row = o.has("row") ? o.get("row").getAsInt() : 1;
+        GROUPS.put(id, new Group(id, parseColor(o.get("color").getAsString()), row));
+    }
+
+    private static void addRule(JsonObject o) {
+        RULES.add(new Rule(o.get("group").getAsString(), Pattern.compile(o.get("match").getAsString())));
     }
 
     public static String groupOf(String id, String context) {

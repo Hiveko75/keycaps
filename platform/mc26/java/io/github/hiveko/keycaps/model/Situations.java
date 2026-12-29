@@ -88,12 +88,16 @@ public final class Situations {
 
     /** (Re)reads the rules; called every time the screen opens. */
     public static void load() {
+        load(read());
+    }
+
+    static void load(JsonObject root) {
         RULES.clear();
         FIXED.clear();
-        JsonObject root = read();
         if (root == null) return;
-        if (root.has("fixed")) loadFixed(root.getAsJsonArray("fixed"));
-        if (root.has("rules")) loadRules(root.getAsJsonArray("rules"));
+        ConfigRows.read(root, "fixed", Situations::addFixed);
+        ConfigRows.read(root, "rules", o ->
+                RULES.add(parseRule(Pattern.compile(o.get("match").getAsString()), o)));
     }
 
     private static JsonObject read() {
@@ -116,32 +120,14 @@ public final class Situations {
         return root;
     }
 
-    private static void loadFixed(JsonArray fixed) {
-        for (JsonElement r : fixed) {
-            try {
-                JsonObject o = r.getAsJsonObject();
-                Rule rule = parseRule(FIXED_PATTERN, o);
-                FIXED.add(new Fixed(o.get("id").getAsString(), o.has("mod") ? o.get("mod").getAsString() : "minecraft",
-                        o.has("name") ? o.get("name").getAsString() : o.get("id").getAsString(),
-                        o.has("fallback") ? o.get("fallback").getAsString() : o.get("id").getAsString(),
-                        strings(o, "key"), o.has("with") ? o.get("with").getAsString() : null, rule,
-                        o.has("unless") ? o.get("unless").getAsString() : null,
-                        o.has("while") ? o.get("while").getAsString() : null));
-            } catch (Exception e) {
-                Keycaps.LOGGER.warn("Skipping a fixed key that is not valid: {}", r, e);
-            }
-        }
-    }
-
-    private static void loadRules(JsonArray rules) {
-        for (JsonElement r : rules) {
-            try {
-                JsonObject o = r.getAsJsonObject();
-                RULES.add(parseRule(Pattern.compile(o.get("match").getAsString()), o));
-            } catch (Exception e) {
-                Keycaps.LOGGER.warn("Skipping a situation rule that is not valid: {}", r, e);
-            }
-        }
+    private static void addFixed(JsonObject o) {
+        Rule rule = parseRule(FIXED_PATTERN, o);
+        FIXED.add(new Fixed(o.get("id").getAsString(), o.has("mod") ? o.get("mod").getAsString() : "minecraft",
+                o.has("name") ? o.get("name").getAsString() : o.get("id").getAsString(),
+                o.has("fallback") ? o.get("fallback").getAsString() : o.get("id").getAsString(),
+                strings(o, "key"), o.has("with") ? o.get("with").getAsString() : null, rule,
+                o.has("unless") ? o.get("unless").getAsString() : null,
+                o.has("while") ? o.get("while").getAsString() : null));
     }
 
     static Rule parseRule(Pattern pattern, JsonObject o) {

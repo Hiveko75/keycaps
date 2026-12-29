@@ -69,9 +69,47 @@ public final class TestConflicts {
         assert Situations.of(explicit, Situations.IN_MENU).equals(Situations.IN_WORLD);
     }
 
+    private static void malformedConfig() {
+        var config = com.google.gson.JsonParser.parseString("""
+                {"groups": {}, "rules": null, "fixed": false}
+                """).getAsJsonObject();
+        Groups.load(config);
+        Situations.load(config);
+        assert Groups.all().size() == 1;
+        assert Situations.fixed().isEmpty();
+        assert Situations.ruleOf("x", "") == null;
+
+        config = com.google.gson.JsonParser.parseString("""
+                {"groups":[null,{},{"id":"a"},{"id":"b","color":"bad!"},{"id":"ok","color":"#012345"}],
+                 "fixed":[7,{},{"id":"jump","key":"space","while":"other","unless":"mod"}],
+                 "rules":[null,{"match":"["},{"match":"jump","group":"ok","when":[]}]}
+                """).getAsJsonObject();
+        Groups.load(config);
+        Situations.load(config);
+        assert Groups.all().size() == 2;
+        assert Groups.color("ok") == 0xff012345;
+        assert Groups.groupOf("jump", "").equals("ok");
+        assert Groups.groupOf("other", "").equals(Groups.OTHER);
+        assert Situations.fixed().size() == 1;
+        assert Situations.fixed().getFirst().keys().equals(List.of("space"));
+        assert Situations.ruleOf("jump", "").when().isEmpty();
+
+        config.addProperty("rules", "wrong type");
+        Groups.load(config);
+        Situations.load(config);
+        assert Groups.groupOf("jump", "").equals(Groups.OTHER);
+        assert Groups.all().size() == 2;
+        assert Situations.fixed().size() == 1;
+        assert Situations.ruleOf("jump", "") == null;
+        Groups.load(null);
+        Situations.load(null);
+        assert Groups.all().size() == 1 && Situations.fixed().isEmpty();
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         settings();
         contextOverrides();
+        malformedConfig();
         options();
         assert KeyboardShape.width(false) < KeyboardShape.width(true);
         Entry base = entry("a", "left", null);
