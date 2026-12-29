@@ -65,20 +65,20 @@ public final class Groups {
         GROUPS.clear();
         RULES.clear();
         if (root != null) {
-            ConfigRows.read(root, "groups", Groups::addGroup);
-            ConfigRows.read(root, "rules", Groups::addRule);
+            ConfigRows.read("groups.json", root, "groups", Groups::addGroup);
+            ConfigRows.read("groups.json", root, "rules", Groups::addRule);
         }
         GROUPS.putIfAbsent(OTHER, new Group(OTHER, 0xFF5D6B7A, 1));
     }
 
     private static void addGroup(JsonObject o) {
-        String id = o.get("id").getAsString();
+        String id = ConfigRows.required(o, "id");
         int row = o.has("row") ? o.get("row").getAsInt() : 1;
-        GROUPS.put(id, new Group(id, parseColor(o.get("color").getAsString()), row));
+        GROUPS.put(id, new Group(id, parseColor(ConfigRows.required(o, "color")), row));
     }
 
     private static void addRule(JsonObject o) {
-        RULES.add(new Rule(o.get("group").getAsString(), Pattern.compile(o.get("match").getAsString())));
+        RULES.add(new Rule(ConfigRows.required(o, "group"), Pattern.compile(ConfigRows.required(o, "match"))));
     }
 
     public static String groupOf(String id, String context) {

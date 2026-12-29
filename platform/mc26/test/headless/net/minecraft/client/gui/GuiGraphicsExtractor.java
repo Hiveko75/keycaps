@@ -12,6 +12,8 @@ public final class GuiGraphicsExtractor {
     public Label position(String name) {
         return positions.stream().filter(l -> l.text().equals(name)).findFirst().orElseThrow();
     }
+    public record KeyPaint(String label, Rect fill, Rect border) {}
+    public final List<KeyPaint> keys = new ArrayList<>();
     public record Rect(int x, int y, int w, int h, int color) {}
     public final List<Rect> outlines = new ArrayList<>();
     public final List<Rect> fills = new ArrayList<>();
@@ -33,6 +35,10 @@ public final class GuiGraphicsExtractor {
     public void text(Font font, String text, int x, int y, int color, boolean shadow) {
         labels.add(text);
         positions.add(new Label(text, x, y));
+        // Key labels are drawn at the translated origin, after the fill and outline.
+        if (x == 0 && y == 0 && !outlines.isEmpty() && !fills.isEmpty()) {
+            keys.add(new KeyPaint(text, fills.getLast(), outlines.getLast()));
+        }
     }
     public void text(Font font, Component text, int x, int y, int color, boolean shadow) { labels.add(text.getString()); }
     public void text(Font font, FormattedCharSequence text, int x, int y, int color, boolean shadow) {

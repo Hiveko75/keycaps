@@ -8,6 +8,7 @@ public final class Options {
         keyDebugModifier, keyDebugOverlay, debugKeys[0], new KeyMapping("unused", ""),
         new KeyMapping("Open Map", "key.keyboard.q"), new KeyMapping("Toggle Grid", "key.keyboard.q"),
         new KeyMapping("Hold", "key.keyboard.b"), new KeyMapping("Control", "key.keyboard.left.control"),
+        new KeyMapping("Left Alt", "key.keyboard.left.alt"),
         new KeyMapping("Spare", "key.keyboard.f19")
     };
 }

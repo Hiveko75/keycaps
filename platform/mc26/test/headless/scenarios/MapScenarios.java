@@ -15,6 +15,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 
 import static com.mojang.blaze3d.platform.InputConstants.*;
@@ -34,6 +35,7 @@ public final class MapScenarios {
         test.invalidSections(config);
         test.configure(config);
         test.fixedKeys();
+        test.actionColours();
         test.tooltipsAndPopup();
         test.modifiers();
         test.legend();
@@ -56,12 +58,15 @@ public final class MapScenarios {
     private void configure(Path config) throws IOException {
         Files.writeString(config.resolve("groups.json"), """
                 {"groups":[{},{"id":"map","color":"1166cc"}],
-                 "rules":[null,{"match":"open map|altaction|disabled","group":"map"}]}
+                 "rules":[null,{"group":"map","match":"["},{"match":"open map|altaction|disabled|activechoice","group":"map"}]}
                 """);
         Files.writeString(config.resolve("situations.json"), """
-                {"rules":[null,{"match":"open map","when":[]},{"match":"toggle grid","when":"menu"}],
+                {"rules":[null,{"match":"["},{"match":"open map","when":[]},{"match":"toggle grid","when":"menu"}],
                  "fixed":[{},
                    {"id":"disabled","key":"key.keyboard.w","when":"off"},
+                   {"id":"inactivechoice","key":"key.keyboard.e","when":"off"},
+                   {"id":"activechoice","key":"key.keyboard.e"},
+                   {"id":"leftonly","key":"key.keyboard.l","while":"Left Alt"},
                    {"id":"altaction","key":"key.keyboard.a","adds":"alt"},
                    {"id":"shifted","key":"key.keyboard.s","adds":"shift"},
                    {"id":"zoom","key":"keycaps.mouse.move","while":"Hold"},
@@ -75,8 +80,9 @@ public final class MapScenarios {
                    {"id":"absent","mod":"not_installed","key":"key.keyboard.z"}]}
                 """);
         Files.writeString(config.resolve("tips.json"), """
-                {"tips":[7,{},{"mods":["absent"],"en_us":"skip"},{"en_us":"{key:none}"},
-                         {"en_us":"First {key:Open Map}"},{"en_us":"Second"}]}
+                {"builtin":false,"tips":[7,{},{"mods":["absent"],"en_us":"skip"},{"en_us":"{key:none}"},
+                         {"en_us":"First {key:Open Map}"},{"mods":[{}],"en_us":"broken"},
+                         {"en_us":"Second"},{"mods":{},"en_us":"wrong type"},{"en_us":"Third"}]}
                 """);
         screen.resize(1000, 600);
     }
@@ -89,6 +95,16 @@ public final class MapScenarios {
         assert actions.stream().anyMatch(e -> e.id().equals("chord") && e.layer() == Layer.CTRL);
         assert frame().labels.contains("disabled");
         assert frame().labels.contains("Alt: altaction");
+    }
+
+    private void actionColours() {
+        var graphics = frame();
+        var disabled = graphics.keys.stream().filter(k -> k.label().equals("w")).findFirst().orElseThrow();
+        assert disabled.fill().color() == 0xa0262b31;
+        var mixed = graphics.keys.stream().filter(k -> k.label().equals("e")).findFirst().orElseThrow();
+        assert mixed.fill().color() == 0xd81166cc;
+        assert graphics.labels.contains("activechoice +1");
+        assert !graphics.labels.contains("inactivechoice +1");
     }
 
     private GuiGraphicsExtractor frame() { return draw(-1, -1); }
@@ -133,12 +149,20 @@ public final class MapScenarios {
             screen.keyPressed(new KeyEvent(code));
             var graphics = frame();
             assert graphics.outlines.stream().anyMatch(r -> r.color() == GOLD) : code;
+            if (code == KEY_LALT) assert graphics.labels.contains("leftonly");
             if (code == KEY_LCONTROL) assert graphics.labels.contains("chord");
             if (code == KEY_RCONTROL) assert !graphics.labels.contains("chord");
         }
         InputConstants.hold(KEY_LCONTROL, KEY_RALT);
         screen.keyPressed(new KeyEvent(KEY_RALT));
-        assert frame().labels.contains("altaction");
+        var altGr = frame();
+        assert altGr.labels.contains("altaction");
+        assert !altGr.labels.contains("leftonly");
+        var altKeys = altGr.keys.stream().filter(k -> k.label().equals("alt"))
+                .sorted(Comparator.comparingInt(k -> k.border().x())).toList();
+        assert altKeys.size() == 2;
+        assert altKeys.getFirst().border().color() != GOLD;
+        assert altKeys.getLast().border().color() == GOLD;
         InputConstants.hold();
         screen.keyPressed(new KeyEvent(0));
         screen.button("keycaps.layer.ctrl").press();
@@ -159,27 +183,37 @@ public final class MapScenarios {
         assert frame().labels.contains("Map +1");
     }
 
+    private static final String TIP_LABEL = "keycaps.tip.label ";
+    private static final List<String> TIP_ORDER = List.of("First ", "Second", "Third");
+
+    private int tipIndex(GuiGraphicsExtractor graphics) {
+        var visible = TIP_ORDER.stream().filter(graphics.labels::contains).toList();
+        assert visible.size() == 1 : graphics.labels;
+        return TIP_ORDER.indexOf(visible.getFirst());
+    }
+
+    private void checkStep(String control, int direction) {
+        var current = frame();
+        var button = current.position(control);
+        int expected = Math.floorMod(tipIndex(current) + direction, TIP_ORDER.size());
+        assert click(button.x(), button.y(), MOUSE_BUTTON_LEFT);
+        assert tipIndex(frame()) == expected : control;
+    }
+
     private void tips() {
-        var original = frame();
-        var next = original.position("▶");
         int before = Minecraft.getInstance().clicks();
-        assert click(next.x(), next.y(), MOUSE_BUTTON_LEFT);
-        var changed = frame();
-        assert original.labels.contains("Second") != changed.labels.contains("Second");
-        var prev = changed.position("◀");
-        assert click(prev.x(), prev.y(), MOUSE_BUTTON_LEFT);
-        assert frame().labels.equals(original.labels);
-        var text = original.position("keycaps.tip.label ");
-        assert click(text.x(), text.y(), MOUSE_BUTTON_LEFT);
-        assert Minecraft.getInstance().clicks() == before + 3;
-        assert frame().labels.equals(changed.labels);
-        if (!changed.labels.contains("First ")) {
-            // Different text widths recenter the tip. Use the latest frame's bounds.
-            var current = changed.position("keycaps.tip.label ");
-            assert click(current.x(), current.y(), MOUSE_BUTTON_LEFT);
+        // Visit every tip regardless of the initial random offset. Use fresh bounds for each click.
+        for (int i = 0; i < TIP_ORDER.size(); i++) {
+            var current = frame();
+            if (tipIndex(current) == 0) {
+                var label = current.position(TIP_LABEL);
+                assert draw(label.x(), label.y()).outlines.stream().anyMatch(r -> r.color() == 0xffffd84a);
+            }
+            checkStep("▶", 1);
+            checkStep("◀", -1);
+            checkStep(TIP_LABEL, 1);
         }
-        var label = frame().position("keycaps.tip.label ");
-        assert draw(label.x(), label.y()).outlines.stream().anyMatch(r -> r.color() == 0xffffd84a);
+        assert Minecraft.getInstance().clicks() == before + 3 * TIP_ORDER.size();
     }
 
     private void resize() {

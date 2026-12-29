@@ -1,10 +1,10 @@
 package io.github.hiveko.keycaps.screen;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.hiveko.keycaps.Keycaps;
+import io.github.hiveko.keycaps.model.ConfigRows;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
@@ -85,12 +85,18 @@ final class Tips {
         boolean builtin = true;
         JsonObject root = read();
         if (root != null) {
-            try {
-                if (root.has("builtin")) builtin = root.get("builtin").getAsBoolean();
-                if (root.get("tips") instanceof JsonArray tips) readTips(tips, resolver, out);
-            } catch (RuntimeException e) {
-                warnOnce(e);
+            if (root.has("builtin")) {
+                JsonElement setting = root.get("builtin");
+                if (setting.isJsonPrimitive()) builtin = setting.getAsBoolean();
+                else Keycaps.LOGGER.warn("Invalid builtin setting in tips.json, using built-in tips");
             }
+            String lang = language();
+            ConfigRows.read("tips.json", root, "tips", row -> {
+                if (!modsLoaded(row)) return;
+                String value = text(row, lang);
+                Tip tip = value == null ? null : parse(value, resolver);
+                if (tip != null) out.add(tip);
+            });
         }
         if (builtin) {
             for (int i = 1; Language.getInstance().has("keycaps.tip." + i); i++) {
@@ -99,18 +105,6 @@ final class Tips {
             }
         }
         return mix(out, own);
-    }
-
-    private static void readTips(JsonArray tips, Function<String, Resolved> resolver, List<Tip> out) {
-        String lang = language();
-        for (JsonElement el : tips) {
-            if (!el.isJsonObject()) continue;
-            JsonObject o = el.getAsJsonObject();
-            if (!modsLoaded(o)) continue;
-            String text = text(o, lang);
-            Tip t = text == null ? null : parse(text, resolver);
-            if (t != null) out.add(t);
-        }
     }
 
     private static List<Tip> mix(List<Tip> out, List<Tip> own) {
@@ -168,8 +162,12 @@ final class Tips {
     }
 
     private static boolean modsLoaded(JsonObject o) {
-        if (!o.has("mods") || !o.get("mods").isJsonArray()) return true;
+        if (!o.has("mods")) return true;
+        if (!o.get("mods").isJsonArray()) throw new IllegalArgumentException("Expected an array of mod IDs");
         for (JsonElement m : o.getAsJsonArray("mods")) {
+            if (!m.isJsonPrimitive() || !m.getAsJsonPrimitive().isString() || m.getAsString().isBlank()) {
+                throw new IllegalArgumentException("Expected a non-empty mod ID in mods");
+            }
             if (!FabricLoader.getInstance().isModLoaded(m.getAsString())) return false;
         }
         return true;

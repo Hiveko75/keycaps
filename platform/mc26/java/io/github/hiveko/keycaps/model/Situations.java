@@ -95,9 +95,9 @@ public final class Situations {
         RULES.clear();
         FIXED.clear();
         if (root == null) return;
-        ConfigRows.read(root, "fixed", Situations::addFixed);
-        ConfigRows.read(root, "rules", o ->
-                RULES.add(parseRule(Pattern.compile(o.get("match").getAsString()), o)));
+        ConfigRows.read("situations.json", root, "fixed", Situations::addFixed);
+        ConfigRows.read("situations.json", root, "rules", o ->
+                RULES.add(parseRule(Pattern.compile(ConfigRows.required(o, "match")), o)));
     }
 
     private static JsonObject read() {
@@ -122,9 +122,10 @@ public final class Situations {
 
     private static void addFixed(JsonObject o) {
         Rule rule = parseRule(FIXED_PATTERN, o);
-        FIXED.add(new Fixed(o.get("id").getAsString(), o.has("mod") ? o.get("mod").getAsString() : "minecraft",
-                o.has("name") ? o.get("name").getAsString() : o.get("id").getAsString(),
-                o.has("fallback") ? o.get("fallback").getAsString() : o.get("id").getAsString(),
+        String id = ConfigRows.required(o, "id");
+        FIXED.add(new Fixed(id, o.has("mod") ? o.get("mod").getAsString() : "minecraft",
+                o.has("name") ? o.get("name").getAsString() : id,
+                o.has("fallback") ? o.get("fallback").getAsString() : id,
                 strings(o, "key"), o.has("with") ? o.get("with").getAsString() : null, rule,
                 o.has("unless") ? o.get("unless").getAsString() : null,
                 o.has("while") ? o.get("while").getAsString() : null));
