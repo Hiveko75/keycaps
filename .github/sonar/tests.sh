@@ -26,7 +26,7 @@ for out in "$dir"/*/; do
       "$shared/screen/KeycapsScreen.java" "$shared/screen/Tips.java"
     java -ea "-Dkeycaps.testDir=$(mktemp -d)" \
       "-javaagent:$dir/agent.jar=destfile=$out/tests.exec,append=true,includes=io.github.hiveko.keycaps.*" \
-      -cp "$out/ui:$out/main:$libs" scenarios.TestMap
+      -cp "$out/ui:$out/main:$libs" scenarios.MapScenarios
     java -jar "$dir/cli.jar" report "$out/tests.exec" --classfiles "$out/ui/io" --xml "$out/screen.xml"
   fi
   java -jar "$dir/cli.jar" report "$out/tests.exec" --classfiles "$out/main" --xml "$out/jacoco.xml"

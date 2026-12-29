@@ -20,15 +20,16 @@ import java.util.List;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 
 /** Exercise the real map and configuration readers without a game window or player files. */
-public final class TestMap {
+public final class MapScenarios {
     private static final int RED = 0xffe0453a;
     private static final int GOLD = 0xffe8c34a;
     private static final int BLUE = 0xff1166cc;
     private final KeycapsScreen screen = new KeycapsScreen(null);
 
     public static void main(String[] args) throws IOException {
+        if (!MapScenarios.class.desiredAssertionStatus()) throw new IllegalStateException("Run with -ea");
         var config = Files.createDirectory(Path.of(System.getProperty("keycaps.testDir"), "keycaps"));
-        var test = new TestMap();
+        var test = new MapScenarios();
         KeycapsConfig.setShape(KeycapsConfig.Shape.ISO);
         test.invalidSections(config);
         test.configure(config);
@@ -172,7 +173,11 @@ public final class TestMap {
         assert click(text.x(), text.y(), MOUSE_BUTTON_LEFT);
         assert Minecraft.getInstance().clicks() == before + 3;
         assert frame().labels.equals(changed.labels);
-        if (!changed.labels.contains("First ")) assert click(text.x(), text.y(), MOUSE_BUTTON_LEFT);
+        if (!changed.labels.contains("First ")) {
+            // Different text widths recenter the tip. Use the latest frame's bounds.
+            var current = changed.position("keycaps.tip.label ");
+            assert click(current.x(), current.y(), MOUSE_BUTTON_LEFT);
+        }
         var label = frame().position("keycaps.tip.label ");
         assert draw(label.x(), label.y()).outlines.stream().anyMatch(r -> r.color() == 0xffffd84a);
     }
