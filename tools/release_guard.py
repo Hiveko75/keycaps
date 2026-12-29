@@ -3,12 +3,14 @@ import hashlib
 import io
 import json
 import os
+from http.client import HTTPSConnection
 from pathlib import Path
 import re
+import shutil
+import tempfile
 import subprocess
 import sys
-from urllib.parse import unquote
-from urllib.request import Request, urlopen
+from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
 REPO = "Hiveko75/keycaps"
@@ -25,8 +27,18 @@ def run(*args):
 def request(url, data=None):
     body = None if data is None else json.dumps(data).encode()
     headers = {"User-Agent": "Hiveko75/keycaps release verification", "Content-Type": "application/json"}
-    with urlopen(Request(url, data=body, headers=headers), timeout=60) as response:
+    target = urlsplit(url)
+    if target.scheme != "https" or target.netloc not in {"api.modrinth.com", "cdn.modrinth.com"}:
+        raise ValueError("Untrusted publication endpoint")
+    connection = HTTPSConnection(target.netloc, timeout=60)
+    try:
+        connection.request("GET" if body is None else "POST", target.path, body, headers)
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ValueError(f"Modrinth returned {response.status}")
         return response.read()
+    finally:
+        connection.close()
 
 
 def check_pack(file, version):
@@ -49,7 +61,7 @@ def check_publication(release, version):
     hashes = []
     for asset in release["assets"]:
         content = subprocess.check_output([
-            "gh", "api", f"repos/{REPO}/releases/assets/{int(asset['id'])}",
+            "/usr/bin/gh", "api", f"repos/{REPO}/releases/assets/{int(asset['id'])}",
             "-H", "Accept: application/octet-stream",
         ])
         if not content or len(content) != asset["size"]:
@@ -87,6 +99,7 @@ def verify(version, previous, expected):
     tags = run("gh", "api", "--paginate", f"repos/{REPO}/releases?per_page=100", "--jq", ".[].tag_name")
     if (version in tags.splitlines()) != bool(old):
         raise ValueError("Tag and release disagree")
+    release = None
     if old:
         release = json.loads(run("gh", "api", f"repos/{REPO}/releases/tags/{version}"))
         if release.get("immutable") or release["draft"] or release["tag_name"] != version:
@@ -96,20 +109,84 @@ def verify(version, previous, expected):
         check_publication(release, version)
     if tag_sha(version) != old:
         raise ValueError("Tag changed during verification")
+    return release
 
 
-def publish(version, previous, revision, expected):
+def assets(version):
+    release = json.loads(run("gh", "api", f"repos/{REPO}/releases/tags/{version}"))
+    return {item["name"]: item for item in release["assets"]}
+
+
+def change_asset(item, name=None):
+    endpoint = f"repos/{REPO}/releases/assets/{int(item['id'])}"
+    if name is None:
+        run("gh", "api", "--method", "DELETE", endpoint)
+    else:
+        run("gh", "api", "--method", "PATCH", endpoint, "-f", "name=" + name)
+
+
+def stage(version, jars, prefix):
+    with tempfile.TemporaryDirectory() as tmp:
+        uploads = [shutil.copyfile(jar, Path(tmp) / (prefix + jar.name)) for jar in jars]
+        run("gh", "release", "upload", version, *map(str, uploads))
+    current = assets(version)
+    for jar in jars:
+        incoming = current[prefix + jar.name]
+        digest = "sha256:" + hashlib.sha256(jar.read_bytes()).hexdigest()
+        if incoming["state"] != "uploaded" or incoming["digest"] != digest:
+            raise ValueError("Staged asset failed verification")
+    return current
+
+
+def restore(version, original, prefix):
+    # Recover by remote IDs even if a PATCH succeeded but its response was lost.
+    current = assets(version)
+    for name, old in original.items():
+        backup = current.get("backup-" + prefix + name)
+        if backup and backup["id"] == old["id"]:
+            if name in current:
+                change_asset(current[name], prefix + name)
+            change_asset(backup, name)
+    for name, item in assets(version).items():
+        if name.startswith(prefix):
+            change_asset(item)
+
+
+def replace(version, previous, revision, jars, release):
+    run("git", "merge-base", "--is-ancestor", previous, revision)
+    original = {item["name"]: item for item in release["assets"]}
+    prefix = f"staged-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-"
+    ref = "refs/tags/" + version
+    try:
+        current = stage(version, jars, prefix)
+        if tag_sha(version) != previous or any(current[n]["id"] != old["id"] for n, old in original.items()):
+            raise ValueError("Development release changed during staging")
+        for name, old in original.items():
+            change_asset(old, "backup-" + prefix + name)
+            change_asset(current[prefix + name], name)
+        final = assets(version)
+        if any(final[n]["id"] != current[prefix + n]["id"] for n in original):
+            raise ValueError("Asset swap incomplete")
+        if previous != revision:
+            run("git", "push", f"--force-with-lease={ref}:{previous}", "origin", f"{revision}:{ref}")
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError):
+        if tag_sha(version) == previous:
+            restore(version, original, prefix)
+        raise
+    if tag_sha(version) != revision:
+        raise ValueError("Development tag mismatch. Backups retained.")
+    run("gh", "release", "edit", version, "--notes-file", "notes.md")
+    for old in original.values():
+        change_asset(old)
+
+
+def publish(version, previous, revision, expected, release=None):
     jars = sorted(Path("dist").glob("*.jar"))
     if [p.name for p in jars] != expected or not all(p.stat().st_size for p in jars):
         raise ValueError("Expected one nonempty jar per target")
     ref = "refs/tags/" + version
     if previous:
-        run("git", "merge-base", "--is-ancestor", previous, revision)
-        run("git", "push", f"--force-with-lease={ref}:{previous}", "origin", f"{revision}:{ref}")
-        if tag_sha(version) != revision:
-            raise ValueError("Development tag mismatch")
-        run("gh", "release", "upload", version, *map(str, jars), "--clobber")
-        run("gh", "release", "edit", version, "--notes-file", "notes.md")
+        replace(version, previous, revision, jars, release)
     else:
         run("git", "push", "origin", f"{revision}:{ref}")
         run("gh", "release", "create", version, *map(str, jars), "--verify-tag",
@@ -120,15 +197,18 @@ def publish(version, previous, revision, expected):
 
 def main():
     props = Path("gradle.properties").read_text()
-    version = next(line.split("=", 1)[1] for line in props.splitlines() if line.startswith("mod_version="))
+    versions = [line.split("=", 1)[1] for line in props.splitlines() if line.startswith("mod_version=")]
+    if len(versions) != 1:
+        raise ValueError("Expected one mod_version")
+    version = versions[0]
     previous = os.environ.get("DEVELOPMENT_SHA", "")
     revision = os.environ["GITHUB_SHA"]
     if os.environ["GITHUB_REPOSITORY"] != REPO or run("git", "rev-parse", "HEAD") != revision:
         raise ValueError("Unexpected repository or checkout")
     expected = sorted(f"keycaps-{version}+mc{mc}.jar" for mc in TARGETS)
-    verify(version, previous, expected)
+    release = verify(version, previous, expected)
     if sys.argv[1:] == ["--publish"]:
-        publish(version, previous, revision, expected)
+        publish(version, previous, revision, expected, release)
 
 
 if __name__ == "__main__":

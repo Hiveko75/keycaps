@@ -18,8 +18,8 @@ final class Labels {
      */
     private static final List<String> ENGLISH_PREFIXES = List.of("toggle ", "open ", "show ", "switch ", "key ", "keybind ");
     /** The language's own words, read again when the language changes. */
-    private static Language cachedFor;
-    private static List<String> prefixes = ENGLISH_PREFIXES, suffixes = List.of();
+    private record Words(Language language, List<String> prefixes, List<String> suffixes) {}
+    private static volatile Words cached = new Words(null, ENGLISH_PREFIXES, List.of());
 
     private Labels() {}
 
@@ -59,16 +59,16 @@ final class Labels {
         String k = "keycaps.short." + e.id();
         if (Language.getInstance().has(k)) return Component.translatable(k).getString();
         String s = e.name().getString().trim();
-        loadWords();
+        Words labels = loadWords();
         String lower = s.toLowerCase(Locale.ROOT);
-        for (String p : prefixes) {
+        for (String p : labels.prefixes()) {
             if (lower.startsWith(p) && s.length() > p.length()) {
                 s = s.substring(p.length());
                 break;
             }
         }
         lower = s.toLowerCase(Locale.ROOT);
-        for (String x : suffixes) {
+        for (String x : labels.suffixes()) {
             if (lower.endsWith(x) && s.length() > x.length()) {
                 s = s.substring(0, s.length() - x.length());
                 break;
@@ -77,14 +77,15 @@ final class Labels {
         return s;
     }
 
-    private static void loadWords() {
+    private static Words loadWords() {
         Language language = Language.getInstance();
-        if (language == cachedFor) return;
+        Words current = cached;
+        if (language == current.language()) return current;
         List<String> p = new ArrayList<>(ENGLISH_PREFIXES);
         p.addAll(words(language, "keycaps.strip.prefixes"));
-        prefixes = p;
-        suffixes = words(language, "keycaps.strip.suffixes");
-        cachedFor = language;
+        Words updated = new Words(language, List.copyOf(p), words(language, "keycaps.strip.suffixes"));
+        cached = updated;
+        return updated;
     }
 
     /** A "|"-separated list from the language file, in lower case; empty when the language has none. */

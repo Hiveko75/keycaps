@@ -18,7 +18,19 @@ public final class Conflicts {
 
     private final Map<String, List<Entry>> byInput = new HashMap<>();
 
+    private final Map<String, List<Pair>> cache = new HashMap<>();
+
     public Conflicts(List<Entry> entries) {
+        reset(entries);
+    }
+
+    public void invalidate() {
+        cache.clear();
+    }
+
+    public void reset(List<Entry> entries) {
+        invalidate();
+        byInput.clear();
         for (Entry e : entries) {
             if (e.chord() == null) continue;
             for (String input : e.chord().keys()) {
@@ -27,7 +39,16 @@ public final class Conflicts {
         }
     }
 
-    public List<Pair> pairs(List<Entry> here, String heldSide) {
+    public List<Pair> forKey(String key, Layer layer, String side, java.util.function.Supplier<List<Entry>> visible) {
+        String id = layer.id + '\n' + key + '\n' + side;
+        List<Pair> found = cache.get(id);
+        if (found != null) return found;
+        List<Pair> result = pairs(visible.get(), side);
+        cache.put(id, result);
+        return result;
+    }
+
+    List<Pair> pairs(List<Entry> here, String heldSide) {
         Map<String, Pair> matched = new LinkedHashMap<>();
         for (int i = 0; i < here.size(); i++) {
             Entry a = here.get(i);
@@ -38,20 +59,19 @@ public final class Conflicts {
     }
 
     private void otherLayers(Map<String, Pair> matched, Entry a, String heldSide) {
-        // A shorter binding accepting extras can end on a different physical key.
         for (String input : a.chord().keys()) {
             for (Entry b : byInput.getOrDefault(input, List.of())) {
-                if (!b.key().equals(input)) continue;
-                if (b.layer() == a.layer() && (b.key().equals(a.key()) || !b.worksWith(heldSide))) continue;
-                consider(matched, a, b);
+                if (b.layer() == a.layer() && b.key().equals(a.key())) continue;
+                if (b.layer() == a.layer() && !b.worksWith(heldSide)) continue;
+                // Visit the pair once, even when it shares several held keys.
+                if (firstCommon(a.chord(), b.chord()).equals(input)) consider(matched, a, b);
             }
         }
-        // A longer chord can include a without ending on any of its keys.
-        if (a.chord().extra()) {
-            for (Entry b : byInput.getOrDefault(a.key(), List.of())) {
-                if (!a.chord().keys().contains(b.key())) consider(matched, a, b);
-            }
-        }
+    }
+
+    private static String firstCommon(Chord a, Chord b) {
+        for (String key : a.keys()) if (b.keys().contains(key)) return key;
+        throw new IllegalArgumentException("Unrelated chords in input index");
     }
 
     private static void consider(Map<String, Pair> matched, Entry a, Entry b) {

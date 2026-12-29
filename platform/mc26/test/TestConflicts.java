@@ -16,7 +16,50 @@ public final class TestConflicts {
                 .withChord(new Chord(List.of(first, last), ordered, false));
     }
 
-    public static void main(String[] args) {
+    private enum Context { INGAME, GUI, ANY }
+
+    public record Options(Context getContext, boolean isOrderSensitive, boolean getAllowExtraKeys) {}
+    public record Legacy(Object getContext) {}
+
+    private static void settings() throws ReflectiveOperationException {
+        var reader = new HotkeyOptions(Options.class);
+        var menu = new Options(Context.GUI, false, true);
+        var world = new Options(Context.INGAME, true, false);
+        var keys = List.of("ctrl", "c");
+        assert reader.situations(menu).equals(Situations.IN_MENU);
+        assert reader.situations(world).equals(Situations.IN_WORLD);
+        assert reader.situations(new Options(Context.ANY, false, false)).equals(Situations.WORLD_AND_MENU);
+        assert reader.chord(menu, keys).equals(new Chord(keys, false, true));
+        assert reader.chord(world, keys).equals(new Chord(keys, true, false));
+        var legacy = new HotkeyOptions(Legacy.class);
+        assert legacy.situations(new Legacy(null)).equals(Situations.IN_WORLD);
+        assert legacy.chord(new Legacy(Context.GUI), keys).equals(new Chord(keys, true, false));
+        java.util.Locale previous = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"));
+            assert HotkeyOptions.id("Item Scroller", "craft").equals("item_scroller:craft");
+        } finally {
+            java.util.Locale.setDefault(previous);
+        }
+    }
+
+    private static boolean enabled;
+    private static final TestConflicts CONFIG = new TestConflicts();
+    private boolean nested;
+
+    private static void options() {
+        String prefix = TestConflicts.class.getName() + "#";
+        var rule = new Situations.Rule(null, null, null, List.of(prefix + "enabled", prefix + "CONFIG.nested"), List.of());
+        assert Needs.switchedOff(rule).size() == 2;
+        enabled = true;
+        CONFIG.nested = true;
+        assert Needs.switchedOff(rule).isEmpty();
+    }
+
+    public static void main(String[] args) throws ReflectiveOperationException {
+        settings();
+        options();
+        assert KeyboardShape.width(false) < KeyboardShape.width(true);
         Entry base = entry("a", "left", null);
         Entry plus = entry("a", "left", "Alt");
         Entry other = entry("b", null, "Alt");
@@ -26,6 +69,14 @@ public final class TestConflicts {
         assert !base.compatible(other);
         List<Entry> variants = List.of(base, plus, other, plus);
         var pairs = new Conflicts(variants).pairs(variants, null);
+        Conflicts cache = new Conflicts(variants);
+        assert cache.forKey("q", Layer.CTRL, "left", () -> variants).size() == 1;
+        assert cache.forKey("q", Layer.CTRL, "left", List::of).size() == 1;
+        assert cache.forKey("q", Layer.CTRL, "right", List::of).isEmpty();
+        cache.invalidate();
+        assert cache.forKey("q", Layer.CTRL, "left", List::of).isEmpty();
+        cache.reset(variants);
+        assert cache.forKey("q", Layer.CTRL, "left", () -> variants).size() == 1;
         assert pairs.size() == 1 && pairs.getFirst().counts();
         assert pairs.getFirst().a() == plus;
         Entry menu = new Entry(Layer.CTRL, "q", "menu", null, null, "", null, Situations.IN_MENU);
@@ -48,6 +99,21 @@ public final class TestConflicts {
         assert !shorter.withChord(new Chord(List.of("ctrl", "q"), true, true)).compatible(longer);
         assert !shorter.withChord(new Chord(List.of("ctrl", "q"), false, false)).compatible(longer);
         assert !shorter.withChord(new Chord(List.of("shift", "q"), false, true)).compatible(longer);
+        String ctrl = "key.keyboard.left.control";
+        String alt = "key.keyboard.left.alt";
+        Chord ctrlQ = new Chord(List.of(ctrl, "q"), false, true);
+        Chord altQ = new Chord(List.of(alt, "q"), false, true);
+        assert ctrlQ.overlaps(altQ) && altQ.overlaps(ctrlQ);
+        assert !ctrlQ.overlaps(new Chord(List.of(ctrl, "w"), false, true));
+        assert !ctrlQ.overlaps(new Chord(List.of(alt, "q"), false, false));
+        assert ctrlQ.overlaps(new Chord(List.of(alt, "q"), true, true));
+        assert new Chord(List.of(ctrl, "q"), true, true).overlaps(altQ);
+        Entry ctrlEntry = base.withChord(ctrlQ);
+        Entry altEntry = new Entry(Layer.ALT, "q", "alt", null, null, "", null, Situations.IN_WORLD)
+                .withChord(altQ);
+        var shared = new Conflicts(List.of(ctrlEntry, altEntry));
+        assert shared.pairs(List.of(ctrlEntry), null).getFirst().counts();
+        assert shared.pairs(List.of(altEntry), null).getFirst().counts();
         Entry single = new Entry(Layer.NORMAL, "a", "single", null, null, "", null, Situations.IN_MENU)
                 .withChord(new Chord(List.of("a"), true, true));
         Conflicts cross = new Conflicts(List.of(single, ab));

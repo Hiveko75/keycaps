@@ -24,7 +24,7 @@ def method_name(line):
     if not sep or ")" not in params:
         return None
     name = head.rsplit(" ", 1)[-1]
-    return name if re.fullmatch(r"[\w$<>]+", name) else None
+    return name if re.fullmatch(r"[\w$<>]+(?:\.[\w$<>]+)*", name) else None
 
 
 def parse(path):
@@ -62,20 +62,24 @@ JUMPS = {'ifeq','ifne','iflt','ifge','ifgt','ifle','if_icmpeq','if_icmpne','if_i
          'if_acmpeq','if_acmpne','ifnull','ifnonnull','goto','goto_w'}
 ENDS = {'ireturn','areturn','return','lreturn','freturn','dreturn','athrow'}
 
+def block_starts(ins, offs, idx):
+    leaders = {offs[0]}
+    for k, (_, op, arg) in enumerate(ins):
+        if op in JUMPS:
+            leaders.add(int(arg.split()[0]))
+        elif op in ("tableswitch", "lookupswitch"):
+            leaders.update(arg)
+        elif op not in ENDS:
+            continue
+        if k + 1 < len(ins):
+            leaders.add(offs[k + 1])
+    return sorted(leaders.intersection(idx))
+
+
 def split_blocks(ins):
     offs = [i[0] for i in ins]
     idx = {o: k for k, o in enumerate(offs)}
-    leaders = {offs[0]}
-    for k, (o, op, a) in enumerate(ins):
-        if op in JUMPS:
-            leaders.add(int(a.split()[0]))
-            if k + 1 < len(ins): leaders.add(offs[k + 1])
-        elif op in ('tableswitch', 'lookupswitch'):
-            leaders.update(a)
-            if k + 1 < len(ins): leaders.add(offs[k + 1])
-        elif op in ENDS and k + 1 < len(ins):
-            leaders.add(offs[k + 1])
-    starts = sorted(l for l in leaders if l in idx)
+    starts = block_starts(ins, offs, idx)
     block_of = {}
     blocks = {}
     for bi, s in enumerate(starts):
@@ -103,9 +107,11 @@ def cfg(ins):
     preds = defaultdict(list)
     for s, ss in succ.items():
         for t in ss: preds[t].append(s)
-    # dominators
+    return blocks, succ, preds, dominators(blocks, preds, ins[0][0]), block_of, idx
+
+
+def dominators(blocks, preds, entry):
     allb = list(blocks)
-    entry = ins[0][0]
     dom = {b: set(allb) for b in allb}; dom[entry] = {entry}
     changed = True
     while changed:
@@ -115,7 +121,7 @@ def cfg(ins):
             ps = [dom[p] for p in preds[b]]
             new = (set.intersection(*ps) if ps else set()) | {b}
             if new != dom[b]: dom[b] = new; changed = True
-    return blocks, succ, preds, dom, block_of, idx
+    return dom
 
 GETTERS = re.compile(r'\.(getBooleanValue|getKeybind|isKeybindHeld|isPressed|getIntegerValue|getDoubleValue|getStringValue|'
                      r'getOptionListValue|getInstance|equals|ordinal|values|valueOf|getKeys|hasToolItem|getToolMode|'
@@ -183,70 +189,90 @@ def collect(folder, hkcls, hk):
             methods = parse(path)
         except Exception as e:
             print('parse fail', path.name, e, file=sys.stderr); continue
-        for mname, ins in methods.items():
-            if not ins: continue
-            refs = [k for k, (o, op, a) in enumerate(ins) if op == 'getstatic' and ref(a)[0] == hkcls and ref(a)[1] in hk]
-            if not refs: continue
-            if cls == hkcls: continue
-            try:
-                blocks, succ, preds, dom, block_of, idx = cfg(ins)
-            except Exception as e:
-                print('cfg fail', cls, mname, e, file=sys.stderr); continue
-            for k in refs:
-                field = ref(ins[k][2])[1]
-                name = hk[field]
-                nxt = [ins[j] for j in range(k + 1, min(k + 4, len(ins)))]
-                ops = [(op, ref(a)[1]) for _, op, a in nxt]
-                if len(ops) >= 2 and ops[0][1] == 'getKeybind' and ops[1][1] == 'setCallback':
-                    result[name]['callback'].append(short(cls, mname)); continue
-                if len(ops) >= 2 and ops[0][1] == 'getKeybind' and ops[1][0] in ('if_acmpne', 'if_acmpeq'):
-                    o, op, a = nxt[1]
-                    jt = int(a.split()[0])
-                    body_start = ins[idx[o] + 1][0] if op == 'if_acmpne' else jt
-                    body_end = jt if op == 'if_acmpne' else None
-                    # effects in the body range and their gates
-                    effects = []
-                    for j in range(idx[body_start], len(ins)):
-                        oo, op2, a2 = ins[j]
-                        if body_end is not None and oo >= body_end: break
-                        if op2.startswith('invoke'):
-                            c2, m2 = ref(a2)
-                            if c2 and not GETTERS.search('.' + m2) and not (c2.startswith('java.') or c2.startswith('com.google')):
-                                g = gates_for(block_of[oo], blocks, succ, preds, dom)
-                                effects.append((short(c2, m2), g))
-                        if op2 in ('putstatic', 'putfield'):
-                            g = gates_for(block_of[oo], blocks, succ, preds, dom)
-                            effects.append(('set ' + short(*ref(a2)), g))
-                    result[name]['sites'].append({'kind': 'callback-branch', 'in': short(cls, mname), 'effects': effects})
-                    continue
-                if len(ops) >= 2 and ops[0][1] == 'getKeybind' and ops[1][1] in ('isKeybindHeld', 'isPressed'):
-                    j = idx[nxt[1][0]] + 1
-                    if j < len(ins) and ins[j][1] in ('ifeq', 'ifne'):
-                        o, op, a = ins[j]
-                        jt = int(a.split()[0]); ft = ins[j + 1][0]
-                        held = jt if op == 'ifne' else ft
-                        g = gates_for(block_of[held], blocks, succ, preds, dom) if held in block_of else ['?unreachable']
-                        # chained gates right after: blocks that are only a condition test
-                        b = held; seen = set()
-                        while b in blocks and b not in seen:
-                            seen.add(b)
-                            c = condition(blocks[b])
-                            if not c or len(blocks[b]) > 4: break
-                            nm, jit = c
-                            jt2 = int(blocks[b][-1][2].split()[0])
-                            ft2 = [s for s in succ[b] if s != jt2]
-                            # continue on the edge that leads further into the action (assume: the fall-through for ifeq)
-                            if blocks[b][-1][1] == 'ifeq':
-                                g.append('+' + nm); b = ft2[0] if ft2 else None
-                            else:
-                                g.append('-' + nm); b = ft2[0] if ft2 else None
-                        result[name]['sites'].append({'kind': ops[1][1], 'in': short(cls, mname), 'gates': g})
-                    else:
-                        result[name]['sites'].append({'kind': ops[1][1] + '(value used)', 'in': short(cls, mname)})
-                    continue
-                result[name]['sites'].append({'kind': 'other:' + ','.join(f'{a}/{b}' for a, b in ops[:2]), 'in': short(cls, mname)})
-
+        if cls != hkcls:
+            for name, instructions in methods.items():
+                inspect_method(instructions, hkcls, hk, result, short(cls, name))
     return result
+
+
+def inspect_method(ins, hkcls, hk, result, location):
+    references = {}
+    for k, (_, op, arg) in enumerate(ins):
+        if op == "getstatic":
+            owner, field = ref(arg)
+            if owner == hkcls and field in hk:
+                references[k] = hk[field]
+    if not references:
+        return
+    try:
+        graph = cfg(ins)
+    except (ValueError, KeyError, IndexError) as error:
+        print("cfg fail", location, error, file=sys.stderr)
+        return
+    for k, name in references.items():
+        inspect_site(ins, k, graph, result[name], location)
+
+
+def inspect_site(ins, k, graph, result, location):
+    nxt = ins[k + 1:k + 4]
+    ops = [(op, ref(arg)[1]) for _, op, arg in nxt]
+    site = {"in": location}
+    if len(ops) >= 2 and ops[0][1] == "getKeybind":
+        op, method = ops[1]
+        if method == "setCallback":
+            result["callback"].append(location)
+            return
+        if op in ("if_acmpne", "if_acmpeq"):
+            site.update(kind="callback-branch", effects=effects_for(ins, nxt[1], graph))
+        elif method in ("isKeybindHeld", "isPressed"):
+            site.update(held_site(ins, k + 3, graph, method))
+    if "kind" not in site:
+        site["kind"] = "other:" + ",".join(f"{a}/{b}" for a, b in ops[:2])
+    result["sites"].append(site)
+
+
+def effects_for(ins, branch, graph):
+    blocks, succ, preds, dom, block_of, idx = graph
+    offset, op, arg = branch
+    target = int(arg.split()[0])
+    start = idx[offset] + 1 if op == "if_acmpne" else idx[target]
+    effects = []
+    for pos, opcode, operand in ins[start:]:
+        if op == "if_acmpne" and pos >= target:
+            break
+        owner, method = ref(operand)
+        if opcode.startswith("invoke"):
+            if not owner or GETTERS.search("." + method) or owner.startswith(("java.", "com.google")):
+                continue
+            effect = short(owner, method)
+        elif opcode in ("putstatic", "putfield"):
+            effect = "set " + short(owner, method)
+        else:
+            continue
+        effects.append((effect, gates_for(block_of[pos], blocks, succ, preds, dom)))
+    return effects
+
+
+def held_site(ins, j, graph, method):
+    if j >= len(ins) or ins[j][1] not in ("ifeq", "ifne"):
+        return {"kind": method + "(value used)"}
+    blocks, succ, preds, dom, block_of, _ = graph
+    _, op, arg = ins[j]
+    held = int(arg.split()[0]) if op == "ifne" else ins[j + 1][0]
+    gates = gates_for(block_of[held], blocks, succ, preds, dom) if held in block_of else ["?unreachable"]
+    seen = set()
+    while held in blocks and held not in seen:
+        seen.add(held)
+        block = blocks[held]
+        test = condition(block)
+        if not test or len(block) > 4:
+            break
+        name, jump_if_true = test
+        gates.append(("-" if jump_if_true else "+") + name)
+        target = int(block[-1][2].split()[0])
+        held = next((s for s in succ[held] if s != target), None)
+    return {"kind": method, "gates": gates}
+
 
 
 def display(hk, result):

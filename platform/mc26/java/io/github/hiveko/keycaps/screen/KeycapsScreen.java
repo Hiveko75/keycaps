@@ -108,7 +108,7 @@ public class KeycapsScreen extends Screen {
         forgetCached();
         entries = Collector.collect();
         byKey.clear();
-        conflicts = new Conflicts(entries);
+        conflicts.reset(entries);
         for (Entry e : entries) {
             byKey.computeIfAbsent(e.key(), k -> new HashMap<>())
                     .computeIfAbsent(e.layer(), l -> new ArrayList<>()).add(e);
@@ -366,8 +366,7 @@ public class KeycapsScreen extends Screen {
     private Layer polledLayer;
     private String polledSide;
     /** Whether a key makes a conflict on a layer, kept until a click, a key press or another held modifier. */
-    private final Map<String, List<Pair>> conflictCache = new HashMap<>();
-    private Conflicts conflicts;
+    private final Conflicts conflicts = new Conflicts(List.of());
 
     /**
      * Asks the system which modifier keys are held, at most once every two milliseconds: one frame asks for the
@@ -398,14 +397,14 @@ public class KeycapsScreen extends Screen {
                 : rShift ? "key.keyboard.right.shift"
                 : null;
         if (!java.util.Objects.equals(sideBefore, polledSide)) {
-            conflictCache.clear();
+            conflicts.invalidate();
         }
     }
 
     /** After anything that can change bindings, settings or what is held: ask again and work the conflicts out again. */
     private void forgetCached() {
         polledAt = 0;
-        conflictCache.clear();
+        conflicts.invalidate();
     }
 
     private List<Entry> on(String key, Layer layer) {
@@ -685,12 +684,7 @@ public class KeycapsScreen extends Screen {
 
     private List<Pair> pairs(String key, Layer layer) {
         pollKeys();
-        String cacheKey = layer.id + '\n' + key;
-        List<Pair> cached = conflictCache.get(cacheKey);
-        if (cached != null) return cached;
-        List<Pair> result = conflicts.pairs(on(key, layer), heldSide());
-        conflictCache.put(cacheKey, result);
-        return result;
+        return conflicts.forKey(key, layer, polledSide, () -> on(key, layer));
     }
 
     private boolean isConflict(String key, Layer layer) {
@@ -1300,7 +1294,8 @@ public class KeycapsScreen extends Screen {
             popup = null;
             return true;
         }
-        if (Keycaps.openBinding() != null && !Keycaps.openBinding().isUnbound() && Compat.matches(Keycaps.openBinding(), event)) {
+        var binding = Keycaps.openBinding();
+        if (binding != null && !binding.isUnbound() && Compat.matches(binding, event)) {
             onClose();
             return true;
         }

@@ -236,6 +236,10 @@ public final class Collector {
                 side = anySide ? null : m;
             } else other.add(m);
         }
+        // A chord requiring both sides remains visible with either side selected.
+        for (String m : other) {
+            if (Layer.ofModifier(m) == layer && !m.equals(side)) side = null;
+        }
         other.sort(java.util.Comparator.<String>comparingInt(Collector::modifierRank)
                 .thenComparing(java.util.Comparator.naturalOrder()));
         // other keys held as well ("Alt" for Ctrl + Drop when Drop is Alt + Q): shown before the action's name
@@ -363,7 +367,8 @@ public final class Collector {
         private static final Component SOURCE_FALLBACK = Component.literal("malilib");
 
         private final Method getKeybindManager, getKeybindCategories, getModName, getHotkeys, getKeybind, getKeys,
-                getSettings, getContext, getName, getPrettyName, orderSensitive, allowExtra;
+                getSettings, getName, getPrettyName;
+        private final HotkeyOptions options;
 
         private Malilib() throws ReflectiveOperationException {
             // methods taken from the public interfaces, so the classes behind them may be anything
@@ -376,20 +381,10 @@ public final class Collector {
             Class<?> keybind = Class.forName("fi.dy.masa.malilib.hotkeys.IKeybind");
             getKeys = keybind.getMethod("getKeys");
             getSettings = keybind.getMethod("getSettings");
-            getContext = Class.forName("fi.dy.masa.malilib.hotkeys.KeybindSettings").getMethod("getContext");
             Class<?> config = Class.forName("fi.dy.masa.malilib.config.IConfigBase");
             getName = config.getMethod("getName");
             getPrettyName = config.getMethod("getPrettyName");
-            orderSensitive = optional(getSettings.getReturnType(), "isOrderSensitive");
-            allowExtra = optional(getSettings.getReturnType(), "getAllowExtraKeys");
-        }
-
-        private static Method optional(Class<?> type, String name) {
-            try {
-                return type.getMethod(name);
-            } catch (NoSuchMethodException absent) {
-                return null;
-            }
+            options = new HotkeyOptions(getSettings.getReturnType());
         }
 
         static void collect(List<Entry> out) {
@@ -430,12 +425,7 @@ public final class Collector {
             List<?> keys = (List<?>) getKeys.invoke(keybind);
             if (keys == null || keys.isEmpty()) return;
             Object settings = getSettings.invoke(keybind);
-            Object context = getContext.invoke(settings);
-            Set<String> defaults = switch (context instanceof Enum<?> e ? e.name() : "") {
-                case "GUI" -> Situations.IN_MENU;
-                case "ANY" -> Situations.WORLD_AND_MENU;
-                default -> Situations.IN_WORLD;
-            };
+            Set<String> defaults = options.situations(settings);
 
             List<String> names = new ArrayList<>();
             for (Object k : keys) {
@@ -448,7 +438,7 @@ public final class Collector {
 
             String hotkeyName = (String) getName.invoke(hotkey);
             String pretty = (String) getPrettyName.invoke(hotkey);
-            String id = modName.toLowerCase(java.util.Locale.ROOT).replace(' ', '_') + ":" + hotkeyName;
+            String id = HotkeyOptions.id(modName, hotkeyName);
             Component source = modName.isEmpty() ? SOURCE_FALLBACK : Component.literal(modName);
             String group = Groups.groupOf(id, modName);
             Component name = Component.literal(pretty);
@@ -459,8 +449,7 @@ public final class Collector {
             Set<String> when = off != null ? Situations.SWITCHED_OFF
                     : Situations.of(rule, defaults);
 
-            Chord chord = new Chord(names, orderSensitive == null || (boolean) orderSensitive.invoke(settings),
-                    allowExtra != null && (boolean) allowExtra.invoke(settings));
+            Chord chord = options.chord(settings, names);
             List<String> ordinary = new ArrayList<>();
             for (String h : held) if (Layer.ofModifier(h) == null) ordinary.add(h);
             if (ordinary.isEmpty()) {

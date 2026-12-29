@@ -46,6 +46,7 @@ class InspectorTest(unittest.TestCase):
                     gates.main(mod, cls)
 
     def test_control_flow(self):
+        self.assertEqual(gates.method_name("  public mod.Player();"), "mod.Player")
         self.assertEqual(gates.condition([(0, "iload_1", ""), (1, "ifne", "4")]), ("?local1", True))
         self.assertEqual(gates.condition([(0, "getfield", "// Field a/B.flag:Z"), (1, "ifeq", "4")]),
                          ("?field:B.flag", False))

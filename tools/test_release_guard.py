@@ -28,6 +28,22 @@ class ReleaseTest(unittest.TestCase):
         self.release = {"tag_name": "1.1.0", "draft": False,
                         "assets": [{"name": "a.jar", "id": 1, "size": 3}]}
 
+    def test_transport(self):
+        with patch.object(guard, "HTTPSConnection") as factory:
+            client = factory.return_value
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"{}"
+            self.assertEqual(guard.request(guard.API + "version_files", {}), b"{}")
+            self.assertEqual(client.request.call_args.args[:2], ("POST", "/v2/version_files"))
+            client.close.assert_called_once()
+            response.status = 503
+            with self.assertRaises(ValueError):
+                guard.request(guard.API)
+            with self.assertRaises(ValueError):
+                guard.request("http://api.modrinth.com/")
+            self.assertEqual(client.close.call_count, 2)
+
     def test_publication(self):
         for tag, direct, allowed in [("1.0.2", {}, True), ("1.1.0", {}, False),
                                      ("1.0.2", {"file": "listed"}, False)]:
@@ -96,14 +112,76 @@ class ReleaseTest(unittest.TestCase):
             Path("dist/a.jar").write_bytes(b"jar")
             guard.publish("1.1.0", "", "new", ["a.jar"])
             self.assertIn("--verify-tag", run.call_args.args)
-            run.reset_mock()
-            guard.publish("1.1.0", "old", "new", ["a.jar"])
-            self.assertIn("--force-with-lease=refs/tags/1.1.0:old", run.call_args_list[1].args)
-            self.assertIn("--clobber", run.call_args_list[2].args)
+            self.assertIn(str(Path("dist/a.jar")), run.call_args.args)
             tag.return_value = "wrong"
-            for previous in ("", "old"):
-                with self.assertRaises(ValueError):
-                    guard.publish("1.1.0", previous, "new", ["a.jar"])
+            with self.assertRaises(ValueError):
+                guard.publish("1.1.0", "", "new", ["a.jar"])
+
+    def test_six_assets(self):
+        names = sorted(f"keycaps-1.1.0+mc{mc}.jar" for mc in guard.TARGETS)
+        with (tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch.object(guard, "run") as run,
+              patch.object(guard, "tag_sha", return_value="new")):
+            Path("dist").mkdir()
+            for name in names:
+                Path("dist", name).write_bytes(b"fixture")
+            guard.publish("1.1.0", "", "new", names)
+            self.assertEqual(list(run.call_args.args[4:10]), [str(Path("dist", n)) for n in names])
+
+    def test_staged_swap(self):
+        for failure in ("upload", "checksum", "rename", "push", None):
+            with self.subTest(failure=failure):
+                self.simulate(failure)
+
+    def simulate(self, failure):
+        tag = ["old"]
+        files = {1: "a.jar", 2: "b.jar"}
+        originals = files.copy()
+        digest = "sha256:" + hashlib.sha256(b"new").hexdigest()
+
+        def snapshot():
+            return json.dumps({"assets": [{"name": name, "id": i, "digest": digest, "state": "uploaded"}
+                                          for i, name in files.items()]})
+
+        def command(*args):
+            if args[:3] == ("gh", "release", "upload"):
+                files[3] = Path(args[4]).name
+                if failure == "upload":
+                    raise OSError("upload")
+                files[4] = Path(args[5]).name
+            elif args[:3] == ("gh", "api", "--method"):
+                asset_id = int(args[4].split("/")[-1])
+                if args[3] == "DELETE":
+                    del files[asset_id]
+                else:
+                    files[asset_id] = args[6].split("=", 1)[1]
+                    if failure == "rename" and asset_id == 4 and files[4] == "b.jar":
+                        raise OSError("lost response")
+            elif args[:2] == ("git", "push"):
+                self.assertIn("--force-with-lease=refs/tags/1.1.0:old", args)
+                self.assertEqual(files[3], "a.jar")
+                self.assertEqual(files[4], "b.jar")
+                if failure == "push":
+                    raise OSError("push")
+                tag[0] = "new"
+            return snapshot()
+
+        with (tempfile.TemporaryDirectory() as tmp, chdir(tmp),
+              patch.dict(os.environ, {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1"}),
+              patch.object(guard, "run", side_effect=command),
+              patch.object(guard, "tag_sha", side_effect=lambda version: tag[0])):
+            Path("dist").mkdir()
+            for name in files.values():
+                Path("dist", name).write_bytes(b"bad" if failure == "checksum" else b"new")
+            args = ("1.1.0", "old", "new", ["a.jar", "b.jar"], json.loads(snapshot()))
+            if failure:
+                with self.assertRaises((ValueError, OSError)):
+                    guard.publish(*args)
+                self.assertEqual(files, originals)
+                self.assertEqual(tag[0], "old")
+            else:
+                guard.publish(*args)
+                self.assertEqual(files, {3: "a.jar", 4: "b.jar"})
+                self.assertEqual(tag[0], "new")
 
     def test_entry_point(self):
         env = {"GITHUB_SHA": "new", "GITHUB_REPOSITORY": guard.REPO, "DEVELOPMENT_SHA": ""}
