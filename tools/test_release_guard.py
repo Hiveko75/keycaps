@@ -132,18 +132,31 @@ class ReleaseTest(unittest.TestCase):
             with self.subTest(failure=failure):
                 self.simulate(failure)
 
-    def simulate(self, failure):
-        tag = ["old"]
+    def test_resume_finalization(self):
+        for failure in ("notes", "cleanup"):
+            for same_commit in (False, True):
+                with self.subTest(failure=failure, same_commit=same_commit):
+                    self.simulate(failure, same_commit)
+
+    def simulate(self, failure, same_commit=False):
+        revision = "b" * 40
+        previous = revision if same_commit else "a" * 40
+        tag = [previous]
         files = {1: "a.jar", 2: "b.jar"}
         originals = files.copy()
         digest = "sha256:" + hashlib.sha256(b"new").hexdigest()
 
         def snapshot():
-            return json.dumps({"assets": [{"name": name, "id": i, "digest": digest, "state": "uploaded"}
+            return json.dumps({"tag_name": "1.1.0", "draft": False, "assets": [{"name": name, "id": i, "digest": digest, "state": "uploaded"}
                                           for i, name in files.items()]})
 
         def command(*args):
+            if args[:3] == ("gh", "api", "--paginate"):
+                return "1.1.0"
+            if args[:3] == ("gh", "release", "edit") and failure == "notes":
+                raise OSError("notes")
             if args[:3] == ("gh", "release", "upload"):
+                self.assertNotIn(3, files)
                 files[3] = Path(args[4]).name
                 if failure == "upload":
                     raise OSError("upload")
@@ -151,37 +164,57 @@ class ReleaseTest(unittest.TestCase):
             elif args[:3] == ("gh", "api", "--method"):
                 asset_id = int(args[4].split("/")[-1])
                 if args[3] == "DELETE":
+                    if failure == "cleanup" and asset_id == 2:
+                        raise OSError("cleanup")
                     del files[asset_id]
                 else:
                     files[asset_id] = args[6].split("=", 1)[1]
                     if failure == "rename" and asset_id == 4 and files[4] == "b.jar":
                         raise OSError("lost response")
             elif args[:2] == ("git", "push"):
-                self.assertIn("--force-with-lease=refs/tags/1.1.0:old", args)
+                self.assertIn(f"--force-with-lease=refs/tags/1.1.0:{previous}", args)
                 self.assertEqual(files[3], "a.jar")
                 self.assertEqual(files[4], "b.jar")
                 if failure == "push":
                     raise OSError("push")
-                tag[0] = "new"
+                tag[0] = revision
             return snapshot()
 
         with (tempfile.TemporaryDirectory() as tmp, chdir(tmp),
-              patch.dict(os.environ, {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1"}),
+              patch.dict(os.environ, {"GITHUB_SHA": revision, "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1"}),
               patch.object(guard, "run", side_effect=command),
               patch.object(guard, "tag_sha", side_effect=lambda version: tag[0])):
             Path("dist").mkdir()
             for name in files.values():
                 Path("dist", name).write_bytes(b"bad" if failure == "checksum" else b"new")
-            args = ("1.1.0", "old", "new", ["a.jar", "b.jar"], json.loads(snapshot()))
-            if failure:
+            names = ["a.jar", "b.jar"]
+            args = ("1.1.0", previous, revision, names, json.loads(snapshot()))
+            if failure in ("notes", "cleanup"):
+                with self.assertRaises(OSError):
+                    guard.publish(*args)
+                self.assertEqual(tag[0], revision)
+                self.assertEqual(1 in files, failure == "notes")
+                failure = None
+                with patch.object(guard, "check_publication") as check:
+                    release = guard.verify("1.1.0", previous, names)
+                    check.assert_called_once()
+                modified = json.loads(snapshot())
+                modified["assets"][-1]["digest"] = "changed"
+                with self.assertRaises(ValueError):
+                    guard.backups(modified, names, revision, previous)
+                with self.assertRaises(ValueError):
+                    guard.backups(release, names, revision, "c" * 40)
+                guard.publish(*args[:-1], release)
+                self.assertEqual(files, {3: "a.jar", 4: "b.jar"})
+            elif failure:
                 with self.assertRaises((ValueError, OSError)):
                     guard.publish(*args)
                 self.assertEqual(files, originals)
-                self.assertEqual(tag[0], "old")
+                self.assertEqual(tag[0], previous)
             else:
                 guard.publish(*args)
                 self.assertEqual(files, {3: "a.jar", 4: "b.jar"})
-                self.assertEqual(tag[0], "new")
+                self.assertEqual(tag[0], revision)
 
     def test_entry_point(self):
         env = {"GITHUB_SHA": "new", "GITHUB_REPOSITORY": guard.REPO, "DEVELOPMENT_SHA": ""}

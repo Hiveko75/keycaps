@@ -90,11 +90,47 @@ def tag_sha(version):
     return refs.get(ref, "")
 
 
+def manifest(items):
+    values = sorted((item["name"], item["digest"]) for item in items)
+    return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+
+def backups(release, expected, old, previous):
+    """Recognize only a complete swap at the current revision, including after partial cleanup."""
+    items = release["assets"]
+    names = [item["name"] for item in items]
+    if sorted(names) == expected:
+        return []
+    live = [item for item in items if item["name"] in expected]
+    pending = [item for item in items if item["name"] not in expected]
+    if sorted(item["name"] for item in live) != expected or not previous or old != os.environ.get("GITHUB_SHA"):
+        raise ValueError("Release file set changed")
+    if any(item["state"] != "uploaded" for item in live):
+        raise ValueError("Incomplete replacement")
+    prefix = f"backup-{old}-{manifest(live)}-"
+    validate_batch(pending, prefix, expected, previous, old)
+    return pending
+
+
+def validate_batch(pending, prefix, expected, previous, old):
+    batch = set()
+    for item in pending:
+        name = item["name"]
+        match = re.fullmatch(r"([0-9a-f]{40})-([0-9]+)-([0-9]+)-(.+)", name.removeprefix(prefix))
+        if not name.startswith(prefix) or not match or match[4] not in expected:
+            raise ValueError("Unexpected release backup")
+        if previous not in (old, match[1]):
+            raise ValueError("Backup belongs to another replacement")
+        batch.add(match.groups()[:3])
+    if len(batch) != 1:
+        raise ValueError("Mixed backup sets")
+
+
 def verify(version, previous, expected):
     if not re.fullmatch(r"\d+\.\d+\.\d+", version) or version in PROTECTED:
         raise ValueError("Protected or invalid release version")
     old = tag_sha(version)
-    if previous != old:
+    if previous != old and (not previous or not old or old != os.environ.get("GITHUB_SHA")):
         raise ValueError("Expected the verified development commit or an unused version")
     tags = run("gh", "api", "--paginate", f"repos/{REPO}/releases?per_page=100", "--jq", ".[].tag_name")
     if (version in tags.splitlines()) != bool(old):
@@ -104,8 +140,9 @@ def verify(version, previous, expected):
         release = json.loads(run("gh", "api", f"repos/{REPO}/releases/tags/{version}"))
         if release.get("immutable") or release["draft"] or release["tag_name"] != version:
             raise ValueError("Cannot replace this release")
-        if sorted(asset["name"] for asset in release["assets"]) != expected:
-            raise ValueError("Release file set changed")
+        pending = backups(release, expected, old, previous)
+        if previous != old and not pending:
+            raise ValueError("Unexpected commit for development release")
         check_publication(release, version)
     if tag_sha(version) != old:
         raise ValueError("Tag changed during verification")
@@ -138,11 +175,11 @@ def stage(version, jars, prefix):
     return current
 
 
-def restore(version, original, prefix):
+def restore(version, original, prefix, backup_prefix):
     # Recover by remote IDs even if a PATCH succeeded but its response was lost.
     current = assets(version)
     for name, old in original.items():
-        backup = current.get("backup-" + prefix + name)
+        backup = current.get(backup_prefix + name)
         if backup and backup["id"] == old["id"]:
             if name in current:
                 change_asset(current[name], prefix + name)
@@ -152,17 +189,28 @@ def restore(version, original, prefix):
             change_asset(item)
 
 
+def finalize(version, revision, old_files):
+    if tag_sha(version) != revision:
+        raise ValueError("Development tag mismatch. Backups retained.")
+    run("gh", "release", "edit", version, "--notes-file", "notes.md")
+    for old in old_files:
+        change_asset(old)
+
+
 def replace(version, previous, revision, jars, release):
     run("git", "merge-base", "--is-ancestor", previous, revision)
     original = {item["name"]: item for item in release["assets"]}
-    prefix = f"staged-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-"
+    live = [{"name": jar.name, "digest": "sha256:" + hashlib.sha256(jar.read_bytes()).hexdigest()} for jar in jars]
+    batch = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+    backup_prefix = f"backup-{revision}-{manifest(live)}-{previous}-{batch}-"
+    prefix = f"staged-{batch}-"
     ref = "refs/tags/" + version
     try:
         current = stage(version, jars, prefix)
         if tag_sha(version) != previous or any(current[n]["id"] != old["id"] for n, old in original.items()):
             raise ValueError("Development release changed during staging")
         for name, old in original.items():
-            change_asset(old, "backup-" + prefix + name)
+            change_asset(old, backup_prefix + name)
             change_asset(current[prefix + name], name)
         final = assets(version)
         if any(final[n]["id"] != current[prefix + n]["id"] for n in original):
@@ -171,13 +219,9 @@ def replace(version, previous, revision, jars, release):
             run("git", "push", f"--force-with-lease={ref}:{previous}", "origin", f"{revision}:{ref}")
     except (OSError, KeyError, ValueError, subprocess.CalledProcessError):
         if tag_sha(version) == previous:
-            restore(version, original, prefix)
+            restore(version, original, prefix, backup_prefix)
         raise
-    if tag_sha(version) != revision:
-        raise ValueError("Development tag mismatch. Backups retained.")
-    run("gh", "release", "edit", version, "--notes-file", "notes.md")
-    for old in original.values():
-        change_asset(old)
+    finalize(version, revision, original.values())
 
 
 def publish(version, previous, revision, expected, release=None):
@@ -186,7 +230,12 @@ def publish(version, previous, revision, expected, release=None):
         raise ValueError("Expected one nonempty jar per target")
     ref = "refs/tags/" + version
     if previous:
-        replace(version, previous, revision, jars, release)
+        pending = backups(release, expected, revision, previous)
+        if pending:
+            # Retry notes and cleanup only. Never swap a second time on recovery.
+            finalize(version, revision, pending)
+        else:
+            replace(version, previous, revision, jars, release)
     else:
         run("git", "push", "origin", f"{revision}:{ref}")
         run("gh", "release", "create", version, *map(str, jars), "--verify-tag",

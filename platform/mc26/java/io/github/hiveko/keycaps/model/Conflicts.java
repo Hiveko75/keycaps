@@ -40,6 +40,7 @@ public final class Conflicts {
     }
 
     public List<Pair> forKey(String key, Layer layer, String side, java.util.function.Supplier<List<Entry>> visible) {
+        if (side != null && Layer.ofModifier(side) != layer) side = null;
         String id = layer.id + '\n' + key + '\n' + side;
         List<Pair> found = cache.get(id);
         if (found != null) return found;

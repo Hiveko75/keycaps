@@ -70,13 +70,13 @@ public final class TestConflicts {
         List<Entry> variants = List.of(base, plus, other, plus);
         var pairs = new Conflicts(variants).pairs(variants, null);
         Conflicts cache = new Conflicts(variants);
-        assert cache.forKey("q", Layer.CTRL, "left", () -> variants).size() == 1;
-        assert cache.forKey("q", Layer.CTRL, "left", List::of).size() == 1;
-        assert cache.forKey("q", Layer.CTRL, "right", List::of).isEmpty();
+        assert cache.forKey("q", Layer.CTRL, "key.keyboard.left.control", () -> variants).size() == 1;
+        assert cache.forKey("q", Layer.CTRL, "key.keyboard.left.control", List::of).size() == 1;
+        assert cache.forKey("q", Layer.CTRL, "key.keyboard.right.control", List::of).isEmpty();
         cache.invalidate();
-        assert cache.forKey("q", Layer.CTRL, "left", List::of).isEmpty();
+        assert cache.forKey("q", Layer.CTRL, "key.keyboard.left.control", List::of).isEmpty();
         cache.reset(variants);
-        assert cache.forKey("q", Layer.CTRL, "left", () -> variants).size() == 1;
+        assert cache.forKey("q", Layer.CTRL, "key.keyboard.left.control", () -> variants).size() == 1;
         assert pairs.size() == 1 && pairs.getFirst().counts();
         assert pairs.getFirst().a() == plus;
         Entry menu = new Entry(Layer.CTRL, "q", "menu", null, null, "", null, Situations.IN_MENU);
@@ -114,6 +114,13 @@ public final class TestConflicts {
         var shared = new Conflicts(List.of(ctrlEntry, altEntry));
         assert shared.pairs(List.of(ctrlEntry), null).getFirst().counts();
         assert shared.pairs(List.of(altEntry), null).getFirst().counts();
+        Entry ctrlAlt = new Entry(Layer.CTRL, alt, "ctrlAlt", null, null, "", null,
+                Situations.IN_WORLD, ctrl).withChord(new Chord(List.of(ctrl, "shift", alt), false, false));
+        Entry ctrlShift = new Entry(Layer.CTRL, "shift", "ctrlShift", null, null, "", null,
+                Situations.IN_WORLD, ctrl).withChord(new Chord(List.of(ctrl, alt, "shift"), false, false));
+        var popup = new Conflicts(List.of(ctrlAlt, ctrlShift));
+        assert popup.forKey(alt, Layer.CTRL, "key.keyboard.right.alt", () -> List.of(ctrlAlt)).size() == 1;
+        assert popup.forKey(alt, Layer.CTRL, ctrl, () -> List.of(ctrlAlt)).size() == 1;
         Entry single = new Entry(Layer.NORMAL, "a", "single", null, null, "", null, Situations.IN_MENU)
                 .withChord(new Chord(List.of("a"), true, true));
         Conflicts cross = new Conflicts(List.of(single, ab));
