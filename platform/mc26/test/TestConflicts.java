@@ -93,8 +93,17 @@ public final class TestConflicts {
         expectFieldError("row", () -> Groups.parseGroup(group));
         group.remove("row");
         assert Groups.parseGroup(group).row() == 1;
-        group.addProperty("color", "bad!");
-        expectFieldError("color", () -> Groups.parseGroup(group));
+        assert Groups.parseGroup(group).color() == 0xff012345;
+        group.addProperty("color", "aBcDeF");
+        assert Groups.parseGroup(group).color() == 0xffabcdef;
+        group.addProperty("color", "#80AbCDef");
+        assert Groups.parseGroup(group).color() == 0x80abcdef;
+        group.addProperty("color", "00112233");
+        assert Groups.parseGroup(group).color() == 0x00112233;
+        for (String invalid : List.of("bad!", "#abc", "1234567", "123456789", "-12345", "+12345", "#GG0000", "", "##123456")) {
+            group.addProperty("color", invalid);
+            expectFieldError("color", () -> Groups.parseGroup(group));
+        }
 
         var bad = com.google.gson.JsonParser.parseString("""
                 {"id":"action","key":"space","with":null,"when":["world",null]}

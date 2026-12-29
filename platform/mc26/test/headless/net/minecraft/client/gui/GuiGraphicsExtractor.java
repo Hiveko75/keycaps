@@ -19,12 +19,14 @@ public final class GuiGraphicsExtractor {
     public final List<Rect> fills = new ArrayList<>();
     public final List<String> labels = new ArrayList<>();
     public List<String> tooltip = List.of();
+    public List<Component> tooltipLines = List.of();
     private final Matrix3x2fStack pose = new Matrix3x2fStack(12);
     private int layers;
     public Matrix3x2fStack pose() { return pose; }
     public void nextStratum() { layers++; }
     public int layers() { return layers; }
     public void setComponentTooltipForNextFrame(Font font, List<Component> lines, int x, int y) {
+        tooltipLines = List.copyOf(lines);
         tooltip = lines.stream().map(Component::getString).toList();
     }
     public void fill(int x, int y, int endX, int endY, int color) {

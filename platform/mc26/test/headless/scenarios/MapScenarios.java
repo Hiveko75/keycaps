@@ -3,15 +3,18 @@ package scenarios;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.hiveko.keycaps.KeycapsConfig;
 import io.github.hiveko.keycaps.model.Collector;
+import io.github.hiveko.keycaps.model.Entry;
 import io.github.hiveko.keycaps.model.Groups;
 import io.github.hiveko.keycaps.model.KeyboardShape;
 import io.github.hiveko.keycaps.model.Layer;
 import io.github.hiveko.keycaps.screen.KeycapsScreen;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiGraphicsExtractor.Rect;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,7 +29,13 @@ public final class MapScenarios {
     private static final int RED = 0xffe0453a;
     private static final int GOLD = 0xffe8c34a;
     private static final int BLUE = 0xff1166cc;
-    private final KeycapsScreen screen = new KeycapsScreen(null);
+    private Entry clicked;
+    private final KeycapsScreen screen = new KeycapsScreen(null) {
+        @Override
+        protected void openSettings(Entry action) {
+            clicked = action;
+        }
+    };
 
     public static void main(String[] args) throws IOException {
         if (!MapScenarios.class.desiredAssertionStatus()) throw new IllegalStateException("Run with -ea");
@@ -37,6 +46,7 @@ public final class MapScenarios {
         test.configure(config);
         test.fixedKeys();
         test.actionColours();
+        test.clickTargets();
         test.tooltipsAndPopup();
         test.modifiers();
         test.legend();
@@ -105,6 +115,26 @@ public final class MapScenarios {
         assert labels.contains("Alt: x2");
         assert !labels.contains("Ctrl: x1");
         assert labels.contains("Ctrl: y1");
+    }
+
+    private void clickTargets() {
+        var plain = frame();
+        assert plain.labels.contains("Hold") && !plain.labels.contains("Ctrl: drop");
+        assertClick(plain, "b", "Hold");
+        assertClick(plain, "k", "x2");
+        screen.button("keycaps.layer.alt").press();
+        var alt = frame();
+        assert alt.labels.contains("Left Alt") : alt.labels;
+        assertClick(alt, "alt", "Left Alt");
+        screen.button("keycaps.layer.alt").press();
+    }
+
+    private void assertClick(GuiGraphicsExtractor graphics, String key, String id) {
+        Rect rect = graphics.keys.stream().filter(k -> k.label().equals(key))
+                .map(GuiGraphicsExtractor.KeyPaint::border).min(Comparator.comparingInt(Rect::x)).orElseThrow();
+        clicked = null;
+        assert click(rect.x() + 3, rect.y() + 3, MOUSE_BUTTON_LEFT);
+        assert clicked != null && id.equals(clicked.id()) : clicked;
     }
 
     private void actionColours() {
@@ -239,7 +269,10 @@ public final class MapScenarios {
                    {"id":"idle","key":"key.keyboard.d","when":"off"},
                    {"id":"off1","key":"key.keyboard.f18","when":"off"},
                    {"id":"on2","key":"key.keyboard.f18"},
-                   {"id":"off3","key":"key.keyboard.f17","when":"off"}]}
+                   {"id":"off3","key":"key.keyboard.f17","when":"off"},
+                   {"id":"off4","key":"key.keyboard.f16","when":"off"},
+                   {"id":"on5","key":"key.keyboard.f16","adds":"alt"},
+                   {"id":"on6","key":"key.keyboard.f15","adds":"ctrl"}]}
                 """);
         screen.resize(1000, 600);
         var plain = frame();
@@ -247,9 +280,13 @@ public final class MapScenarios {
         assert !plain.labels.contains("disabled");
         var h = plain.keys.stream().filter(k -> k.label().equals("h")).findFirst().orElseThrow();
         assert h.fill().color() == 0xa0262b31;
-        var elsewhere = plain.labels.stream().filter(l -> l.contains("f18:")).findFirst().orElseThrow();
-        assert elsewhere.contains("f18: on2") && !elsewhere.contains("off1") : elsewhere;
-        assert elsewhere.contains("f17: off3") : elsewhere;
+        assertClick(plain, "h", "altaction");
+        elsewherePriority(plain);
+        screen.button("keycaps.button.conflicts").press();
+        var conflicts = frame();
+        assert !conflicts.labels.contains("Alt: altaction");
+        assert conflicts.labels.stream().noneMatch(l -> l.contains("f16:"));
+        screen.button("keycaps.button.conflicts").press();
 
         // Smart hides the active F3 + D action until debug shortcuts are visible.
         assert plain.labels.contains("idle");
@@ -265,6 +302,23 @@ public final class MapScenarios {
         assert filtered.labels.contains("Alt: altaction +1") : filtered.labels;
         assert filtered.keys.stream().anyMatch(k -> k.label().equals("h") && k.fill().color() == 0xd81166cc);
         assert click(swatch.x(), swatch.y(), MOUSE_BUTTON_LEFT);
+    }
+
+    private void elsewherePriority(GuiGraphicsExtractor plain) {
+        String line = plain.labels.stream().filter(l -> l.contains("f18:")).findFirst().orElseThrow();
+        assert line.contains("f18: on2") && !line.contains("off1") : line;
+        assert line.contains("f17: off3 (" + Component.translatable("keycaps.when.off").getString() + ")") : line;
+        assert line.contains("f16: Alt: on5") && !line.contains("off4") : line;
+        assert line.contains("f15: Ctrl: on6") : line;
+        var pos = plain.position(line);
+        var hover = draw(pos.x() + 1, pos.y());
+        assertTooltipStyle(hover, "off1", ChatFormatting.GRAY);
+        assertTooltipStyle(hover, "on2", ChatFormatting.WHITE);
+    }
+
+    private static void assertTooltipStyle(GuiGraphicsExtractor hover, String action, ChatFormatting color) {
+        Component line = hover.tooltipLines.stream().filter(c -> c.getString().contains(action)).findFirst().orElseThrow();
+        assert line.getStyle().equals(Component.empty().withStyle(color).getStyle()) : line;
     }
 
     private void resize() {

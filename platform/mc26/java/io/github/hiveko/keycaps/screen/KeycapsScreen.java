@@ -619,15 +619,10 @@ public class KeycapsScreen extends Screen {
 
     /** Draws one rectangle of a key and returns its fill colour; {@code text}: false for the ISO Enter's lower part. */
     private int drawCap(GuiGraphicsExtractor g, KeyboardShape.Cap c, int x0, int y0, int x1, int y1, Layer view, boolean hover, float cs, boolean text) {
-        List<Entry> all = on(c.key(), view);
+        boolean heldModifier = isViewModifier(c.key(), view);
+        List<Entry> all = displayEntries(c.key(), view, heldModifier);
         boolean conflict = isConflict(c.key(), view);
         List<Entry> here = conflictsOnly && !conflict ? List.of() : filtered(all);
-        boolean heldModifier = isViewModifier(c.key(), view);
-        if (heldModifier && all.isEmpty() && !conflictsOnly) {
-            // the modifier of the layer shown (Alt on Alt +): its own actions stay on it
-            all = on(c.key(), Layer.NORMAL);
-            here = filtered(all);
-        }
 
         CapStyle style = capStyle(c.key(), view, here, all);
         int fill = heldModifier ? 0xE05A4A14 : style.fill();
@@ -747,11 +742,19 @@ public class KeycapsScreen extends Screen {
         return ids.size();
     }
 
+    /** On its own tab a modifier still shows its plain binding when the tab has none. */
+    private List<Entry> displayEntries(String key, Layer view, boolean heldModifier) {
+        List<Entry> entries = on(key, view);
+        if (heldModifier && entries.isEmpty() && !conflictsOnly) return on(key, Layer.NORMAL);
+        return entries;
+    }
+
     /** Choose the same action for the click target and tooltip as for the caption. */
     private Entry shownEntry(String key, Layer view) {
         if (filterGroup != null && !conflictsOnly) return preferred(groupEntries(key, view));
         if (conflictsOnly && !isConflict(key, view)) return null;
-        return selectEntry(key, view, filtered(on(key, view)));
+        List<Entry> entries = displayEntries(key, view, isViewModifier(key, view));
+        return selectEntry(key, view, filtered(entries));
     }
 
     private static Entry preferred(List<Entry> entries) {
@@ -860,6 +863,7 @@ public class KeycapsScreen extends Screen {
      */
     private String captionFor(Entry e, Layer view) {
         String also = e.also() != null ? e.also() : null;
+        if (e.layer() == Layer.NORMAL && view != Layer.NORMAL) return Labels.caption(e);
         if (e.layer() != view) {
             String s = shortFor(e);
             if (also != null) s = s.substring(0, s.length() - 1) + "+" + also + ":"; // "Ctrl+Alt:"
@@ -891,13 +895,15 @@ public class KeycapsScreen extends Screen {
     private void drawElsewhere(GuiGraphicsExtractor g, Layer view, int mouseX, int mouseY, float cs) {
         hoveredElsewhere = false;
         List<String> items = new ArrayList<>();
-        for (Map.Entry<String, Map<Layer, List<Entry>>> k : byKey.entrySet()) {
-            if (capKeys.contains(k.getKey())) continue;
-            List<Entry> l = on(k.getKey(), view);
-            if (l.isEmpty() || (conflictsOnly && !isConflict(k.getKey(), view))) continue;
-            Entry choice = preferred(filtered(l));
+        for (String key : byKey.keySet()) {
+            if (capKeys.contains(key)) continue;
+            Entry choice = shownEntry(key, view);
             if (choice == null) continue;
-            items.add(Labels.keyName(k.getKey()).getString() + ": " + Labels.caption(choice));
+            String caption = captionFor(choice, view);
+            if (choice.when().contains(Situations.OFF)) {
+                caption += " (" + Component.translatable("keycaps.when.off").getString() + ")";
+            }
+            items.add(Labels.keyName(key).getString() + ": " + caption);
         }
         if (items.isEmpty()) return;
         items.sort(String::compareTo);
@@ -919,7 +925,8 @@ public class KeycapsScreen extends Screen {
                 if (conflictsOnly && !isConflict(k.getKey(), l)) continue;
                 for (Entry e : filtered(on(k.getKey(), l))) {
                     out.add(Component.empty().append(prefixFor(e, l)).append(Labels.keyName(k.getKey())).append(": ")
-                            .append(e.name()).append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY)));
+                            .append(e.name()).withStyle(actionColor(e))
+                            .append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY)));
                 }
             }
         }
@@ -1143,14 +1150,17 @@ public class KeycapsScreen extends Screen {
         return shown == Layer.NORMAL || layer == shown || (layer == Layer.NORMAL && isViewModifier(key, shown));
     }
 
+    private static ChatFormatting actionColor(Entry entry) {
+        return entry.when().contains(Situations.OFF) ? ChatFormatting.GRAY : ChatFormatting.WHITE;
+    }
+
     private void appendLayer(List<Component> out, String key, Layer l, boolean full) {
         List<Entry> list = on(key, l);
         Set<String> clash = clashingIds(key, l);
         for (Entry e : list) {
             if (filterGroup != null && !e.group().equals(filterGroup)) continue;
             MutableComponent line = Component.empty().append(prefixFor(e, l)).append(e.name().copy());
-            line = line.withStyle(clash.contains(e.id()) ? ChatFormatting.RED
-                    : e.when().contains(Situations.OFF) ? ChatFormatting.GRAY : ChatFormatting.WHITE);
+            line = line.withStyle(clash.contains(e.id()) ? ChatFormatting.RED : actionColor(e));
             line.append(Component.literal("  " + e.source().getString()).withStyle(ChatFormatting.DARK_GRAY));
             // the 10-second hold is part of how the key works: shown with Smart on too
             Component when = full || e.when().contains("hold_10s") ? whenText(e) : null;
@@ -1306,9 +1316,13 @@ public class KeycapsScreen extends Screen {
             return true;
         }
         if (hoveredKey == null) return false;
-        // a malilib hotkey (Litematica, MiniHUD, Tweakeroo, …) opens its own mod's settings
-        if (!ModScreens.open(shownEntry(hoveredKey, view()), this)) openKeyBinds();
+        openSettings(shownEntry(hoveredKey, view()));
         return true;
+    }
+
+    /** A malilib hotkey opens its own mod's settings. Other actions open Key Binds. */
+    protected void openSettings(Entry action) {
+        if (!ModScreens.open(action, this)) openKeyBinds();
     }
 
     private boolean clickTip(MouseButtonEvent event) {

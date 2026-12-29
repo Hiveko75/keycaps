@@ -30,6 +30,7 @@ public final class Groups {
 
     private record Rule(String group, Pattern pattern) {}
 
+    private static final Pattern HEX_COLOR = Pattern.compile("[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?");
     private static final Map<String, Group> GROUPS = new LinkedHashMap<>();
     private static final List<Rule> RULES = new ArrayList<>();
     public static final String OTHER = "other";
@@ -103,11 +104,10 @@ public final class Groups {
 
     private static int parseColor(String s) {
         String hex = s.startsWith("#") ? s.substring(1) : s;
-        try {
-            int v = (int) Long.parseLong(hex, 16);
-            return hex.length() <= 6 ? 0xFF000000 | v : v;
-        } catch (NumberFormatException invalid) {
-            throw new IllegalArgumentException("Expected a hexadecimal value for color", invalid);
+        if (!HEX_COLOR.matcher(hex).matches()) {
+            throw new IllegalArgumentException("Expected six or eight hexadecimal digits for color");
         }
+        int value = Integer.parseUnsignedInt(hex, 16);
+        return hex.length() == 6 ? 0xFF000000 | value : value;
     }
 }
