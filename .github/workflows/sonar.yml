@@ -1,0 +1,62 @@
+name: SonarQube
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sonar-main
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    if: github.repository == 'Hiveko75/keycaps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Run Python regressions with coverage
+        run: |
+          mkdir -p build/sonar
+          python3 -m venv "$RUNNER_TEMP/coverage"
+          source "$RUNNER_TEMP/coverage/bin/activate"
+          python -m pip install --only-binary :all: coverage==7.18.1
+          python -m coverage run --branch --include='tools/*.py,.github/sonar/*.py' -m unittest discover -s tools
+          python -m coverage xml -o build/sonar/python.xml
+      - name: Compile analysis bytecode only
+        run: |
+          chmod +x gradlew
+          init="$PWD/.github/sonar/bytecode.gradle"
+          for target in platform/mc*/java; do
+            mc=${target#platform/mc}
+            mc=${mc%/java}
+            if [[ "$mc" == 26 ]]; then continue; fi
+            echo "::group::Minecraft $mc"
+            args=(-I "$init" "-PanalysisOutput=$PWD/build/sonar/$mc" analysisBytecode)
+            if [[ -d "mc$mc" ]]; then
+              ./gradlew -p "mc$mc" "${args[@]}"
+            else
+              bash .github/mc-gradle.sh "$mc" "-Pmc=$mc" "${args[@]}"
+            fi
+            echo "::endgroup::"
+          done
+      - name: Map coverage and source roots
+        run: python3 .github/sonar/analysis.py configure
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+      - name: Verify Java and Python paths, classifications and revision
+        run: python3 .github/sonar/analysis.py verify

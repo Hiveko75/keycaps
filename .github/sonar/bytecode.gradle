@@ -1,0 +1,17 @@
+// Loaded only by the analysis workflow. Keep each Loom target's classes separate.
+gradle.rootProject { project ->
+    project.plugins.withId('java') {
+        def output = project.file(project.property('analysisOutput'))
+        def main = project.tasks.named('compileJava', JavaCompile)
+        main.configure {
+            destinationDirectory.set(new File(output, 'main'))
+        }
+        project.tasks.register('analysisBytecode') {
+            dependsOn main
+            doLast {
+                def libs = main.get().classpath.files.findAll { it.exists() }
+                new File(output, 'libraries').setText(libs.join(','), 'UTF-8')
+            }
+        }
+    }
+}
