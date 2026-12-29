@@ -138,6 +138,18 @@ class ReleaseTest(unittest.TestCase):
                 with self.subTest(failure=failure, same_commit=same_commit):
                     self.simulate(failure, same_commit)
 
+    @staticmethod
+    def change_file(files, failure, args):
+        asset_id = int(args[4].split("/")[-1])
+        if args[3] == "DELETE":
+            if failure == "cleanup" and asset_id == 2:
+                raise OSError("cleanup")
+            del files[asset_id]
+        else:
+            files[asset_id] = args[6].split("=", 1)[1]
+            if failure == "rename" and asset_id == 4 and files[4] == "b.jar":
+                raise OSError("lost response")
+
     def simulate(self, failure, same_commit=False):
         revision = "b" * 40
         previous = revision if same_commit else "a" * 40
@@ -147,8 +159,9 @@ class ReleaseTest(unittest.TestCase):
         digest = "sha256:" + hashlib.sha256(b"new").hexdigest()
 
         def snapshot():
-            return json.dumps({"tag_name": "1.1.0", "draft": False, "assets": [{"name": name, "id": i, "digest": digest, "state": "uploaded"}
-                                          for i, name in files.items()]})
+            assets = [{"name": name, "id": i, "digest": digest, "state": "uploaded"}
+                      for i, name in files.items()]
+            return json.dumps({"tag_name": "1.1.0", "draft": False, "assets": assets})
 
         def command(*args):
             if args[:3] == ("gh", "api", "--paginate"):
@@ -162,15 +175,7 @@ class ReleaseTest(unittest.TestCase):
                     raise OSError("upload")
                 files[4] = Path(args[5]).name
             elif args[:3] == ("gh", "api", "--method"):
-                asset_id = int(args[4].split("/")[-1])
-                if args[3] == "DELETE":
-                    if failure == "cleanup" and asset_id == 2:
-                        raise OSError("cleanup")
-                    del files[asset_id]
-                else:
-                    files[asset_id] = args[6].split("=", 1)[1]
-                    if failure == "rename" and asset_id == 4 and files[4] == "b.jar":
-                        raise OSError("lost response")
+                self.change_file(files, failure, args)
             elif args[:2] == ("git", "push"):
                 self.assertIn(f"--force-with-lease=refs/tags/1.1.0:{previous}", args)
                 self.assertEqual(files[3], "a.jar")
