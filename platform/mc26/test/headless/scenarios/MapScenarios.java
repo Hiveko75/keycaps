@@ -3,6 +3,7 @@ package scenarios;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.hiveko.keycaps.KeycapsConfig;
 import io.github.hiveko.keycaps.model.Collector;
+import io.github.hiveko.keycaps.model.Groups;
 import io.github.hiveko.keycaps.model.KeyboardShape;
 import io.github.hiveko.keycaps.model.Layer;
 import io.github.hiveko.keycaps.screen.KeycapsScreen;
@@ -64,8 +65,12 @@ public final class MapScenarios {
                 {"rules":[null,{"match":"["},{"match":"open map","when":[]},{"match":"toggle grid","when":"menu"}],
                  "fixed":[{},
                    {"id":"disabled","key":"key.keyboard.w","when":"off"},
-                   {"id":"inactivechoice","key":"key.keyboard.e","when":"off"},
+                   {"id":"idlechoice","key":"key.keyboard.e","when":"off"},
                    {"id":"activechoice","key":"key.keyboard.e"},
+                   {"id":"x1","key":"key.keyboard.k","adds":"ctrl","when":"off"},
+                   {"id":"x2","key":"key.keyboard.k","adds":"alt"},
+                   {"id":"y1","key":"key.keyboard.j","adds":"ctrl","when":"off"},
+                   {"id":"y2","key":"key.keyboard.j","adds":"alt","when":"off"},
                    {"id":"leftonly","key":"key.keyboard.l","while":"Left Alt"},
                    {"id":"altaction","key":"key.keyboard.a","adds":"alt"},
                    {"id":"shifted","key":"key.keyboard.s","adds":"shift"},
@@ -94,17 +99,22 @@ public final class MapScenarios {
         assert actions.stream().anyMatch(e -> e.id().equals("debugExtra") && e.layer() == Layer.F3);
         assert actions.stream().anyMatch(e -> e.id().equals("chord") && e.layer() == Layer.CTRL);
         assert frame().labels.contains("disabled");
-        assert frame().labels.contains("Alt: altaction");
+        var labels = frame().labels;
+        assert labels.contains("Alt: altaction");
+        assert labels.contains("Alt: x2");
+        assert !labels.contains("Ctrl: x1");
+        assert labels.contains("Ctrl: y1");
     }
 
     private void actionColours() {
         var graphics = frame();
         var disabled = graphics.keys.stream().filter(k -> k.label().equals("w")).findFirst().orElseThrow();
         assert disabled.fill().color() == 0xa0262b31;
+        assert Groups.groupOf("idlechoice", "minecraft").equals(Groups.OTHER);
         var mixed = graphics.keys.stream().filter(k -> k.label().equals("e")).findFirst().orElseThrow();
         assert mixed.fill().color() == 0xd81166cc;
         assert graphics.labels.contains("activechoice +1");
-        assert !graphics.labels.contains("inactivechoice +1");
+        assert !graphics.labels.contains("idlechoice +1");
     }
 
     private GuiGraphicsExtractor frame() { return draw(-1, -1); }

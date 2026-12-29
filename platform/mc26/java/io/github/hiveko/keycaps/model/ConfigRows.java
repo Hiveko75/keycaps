@@ -29,8 +29,24 @@ public final class ConfigRows {
     }
 
     static String required(JsonObject row, String name) {
-        JsonElement value = row.get(name);
-        if (value == null || value.isJsonNull()) throw new IllegalArgumentException("Missing field " + name);
+        return scalar(row.get(name), name);
+    }
+
+    static String optional(JsonObject row, String name, String fallback) {
+        return row.has(name) ? required(row, name) : fallback;
+    }
+
+    static int optionalInt(JsonObject row, String name, int fallback) {
+        if (!row.has(name)) return fallback;
+        try {
+            return Integer.parseInt(required(row, name));
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Expected an integer for " + name, invalid);
+        }
+    }
+
+    static String scalar(JsonElement value, String name) {
+        if (value == null) throw new IllegalArgumentException("Missing field " + name);
         if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Expected a single value for " + name);
         return value.getAsString();
     }

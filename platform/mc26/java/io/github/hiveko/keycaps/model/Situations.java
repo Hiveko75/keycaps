@@ -2,7 +2,6 @@ package io.github.hiveko.keycaps.model;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.hiveko.keycaps.Keycaps;
 import net.fabricmc.loader.api.FabricLoader;
@@ -123,39 +122,38 @@ public final class Situations {
     private static void addFixed(JsonObject o) {
         Rule rule = parseRule(FIXED_PATTERN, o);
         String id = ConfigRows.required(o, "id");
-        FIXED.add(new Fixed(id, o.has("mod") ? o.get("mod").getAsString() : "minecraft",
-                o.has("name") ? o.get("name").getAsString() : id,
-                o.has("fallback") ? o.get("fallback").getAsString() : id,
-                strings(o, "key"), o.has("with") ? o.get("with").getAsString() : null, rule,
-                o.has("unless") ? o.get("unless").getAsString() : null,
-                o.has("while") ? o.get("while").getAsString() : null));
+        FIXED.add(new Fixed(id, ConfigRows.optional(o, "mod", "minecraft"),
+                ConfigRows.optional(o, "name", id),
+                ConfigRows.optional(o, "fallback", id),
+                strings(o, "key"), ConfigRows.optional(o, "with", null), rule,
+                ConfigRows.optional(o, "unless", null),
+                ConfigRows.optional(o, "while", null)));
     }
 
     static Rule parseRule(Pattern pattern, JsonObject o) {
         // Absence inherits the action context. An explicit empty array disables every context.
-        Set<String> when = o.has("when") ? contexts(o.get("when")) : null;
+        Set<String> when = o.has("when") ? contexts(strings(o, "when")) : null;
         return new Rule(pattern, when, addsOf(o), strings(o, "needs"), strings(o, "shares"));
     }
 
-    private static Set<String> contexts(JsonElement w) {
+    private static Set<String> contexts(List<String> values) {
         Set<String> when = new LinkedHashSet<>();
-        JsonArray list = w.isJsonArray() ? w.getAsJsonArray() : new JsonArray();
-        if (!w.isJsonArray()) list.add(w);
-        for (JsonElement s : list) when.add(s.getAsString().toLowerCase(Locale.ROOT));
+        for (String value : values) when.add(value.toLowerCase(Locale.ROOT));
         return Collections.unmodifiableSet(when);
     }
 
     private static String addsOf(JsonObject o) {
-        return o.has("adds") ? o.get("adds").getAsString().toLowerCase(Locale.ROOT) : null;
+        return o.has("adds") ? ConfigRows.required(o, "adds").toLowerCase(Locale.ROOT) : null;
     }
 
     /** A rule field that is one string or a list of strings. */
     private static List<String> strings(JsonObject o, String field) {
         if (!o.has(field)) return List.of();
+        if (!(o.get(field) instanceof JsonArray values)) return List.of(ConfigRows.required(o, field));
         List<String> out = new ArrayList<>();
-        JsonElement n = o.get(field);
-        if (n.isJsonArray()) for (JsonElement x : n.getAsJsonArray()) out.add(x.getAsString());
-        else out.add(n.getAsString());
+        for (int i = 0; i < values.size(); i++) {
+            out.add(ConfigRows.scalar(values.get(i), field + "[" + i + "]"));
+        }
         return List.copyOf(out);
     }
 

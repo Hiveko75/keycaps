@@ -812,14 +812,17 @@ public class KeycapsScreen extends Screen {
         return l == Layer.F3 && view != Layer.F3 && KeycapsConfig.smartConflicts();
     }
 
-    /** The first action on this key in another layer (that the colour filter lets through), or null. */
+    /** Prefer an active action across visible layers, keeping the first disabled action as a fallback. */
     private Entry firstOtherLayer(String key) {
+        Entry fallback = null;
         for (Layer l : layers) {
             if (l == Layer.NORMAL || hidden(l, Layer.NORMAL)) continue;
-            List<Entry> e = filtered(on(key, l));
-            if (!e.isEmpty()) return e.get(0);
+            List<Entry> entries = filtered(on(key, l));
+            Entry active = firstActive(entries);
+            if (active != null) return active;
+            if (fallback == null && !entries.isEmpty()) fallback = entries.getFirst();
         }
-        return null;
+        return fallback;
     }
 
     /** "Conflicts: N" for the layer shown; highlighted while only conflicts are shown. */

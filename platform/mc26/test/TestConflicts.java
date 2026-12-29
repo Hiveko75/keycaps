@@ -69,7 +69,25 @@ public final class TestConflicts {
         assert Situations.of(explicit, Situations.IN_MENU).equals(Situations.IN_WORLD);
     }
 
+    private static void expectFieldError(String field, Runnable read) {
+        try {
+            read.run();
+            throw new AssertionError("Accepted invalid " + field);
+        } catch (IllegalArgumentException invalid) {
+            assert invalid.getMessage().contains(field) : invalid;
+        }
+    }
+
     private static void malformedConfig() {
+        var bad = com.google.gson.JsonParser.parseString("""
+                {"with":null,"row":"first","when":["world",null]}
+                """).getAsJsonObject();
+        expectFieldError("with", () -> ConfigRows.optional(bad, "with", null));
+        expectFieldError("row", () -> ConfigRows.optionalInt(bad, "row", 1));
+        expectFieldError("when[1]", () -> Situations.parseRule(null, bad));
+        assert ConfigRows.optional(bad, "mod", "minecraft").equals("minecraft");
+        assert ConfigRows.optionalInt(bad, "missing", 1) == 1;
+
         var config = com.google.gson.JsonParser.parseString("""
                 {"groups": {}, "rules": null, "fixed": false}
                 """).getAsJsonObject();
@@ -80,8 +98,9 @@ public final class TestConflicts {
         assert Situations.ruleOf("x", "") == null;
 
         config = com.google.gson.JsonParser.parseString("""
-                {"groups":[null,{},{"id":"a"},{"id":"b","color":"bad!"},{"id":"ok","color":"#012345"}],
-                 "fixed":[7,{},{"id":"jump","key":"space","while":"other","unless":"mod"}],
+                {"groups":[null,{},{"id":"a"},{"id":"b","color":"bad!"},
+                           {"id":"badrow","color":"#123456","row":"first"},{"id":"ok","color":"#012345"}],
+                 "fixed":[7,{},{"id":"badwith","key":"space","with":null},{"id":"jump","key":"space","while":"other","unless":"mod"}],
                  "rules":[null,{"match":"["},{"match":"jump","group":"ok","when":[]}]}
                 """).getAsJsonObject();
         Groups.load(config);

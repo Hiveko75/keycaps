@@ -73,7 +73,7 @@ public final class Groups {
 
     private static void addGroup(JsonObject o) {
         String id = ConfigRows.required(o, "id");
-        int row = o.has("row") ? o.get("row").getAsInt() : 1;
+        int row = ConfigRows.optionalInt(o, "row", 1);
         GROUPS.put(id, new Group(id, parseColor(ConfigRows.required(o, "color")), row));
     }
 
