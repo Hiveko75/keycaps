@@ -53,6 +53,7 @@ public final class MapScenarios {
         test.tips();
         test.resize();
         test.actionPriority(config);
+        test.layerFallbacks(config);
         System.out.println("Headless Keycaps screen checks passed");
     }
 
@@ -70,7 +71,7 @@ public final class MapScenarios {
     private void configure(Path config) throws IOException {
         Files.writeString(config.resolve("groups.json"), """
                 {"groups":[{},{"id":"map","color":"1166cc"}],
-                 "rules":[null,{"group":"map","match":"["},{"match":"open map|altaction|disabled|activechoice","group":"map"}]}
+                 "rules":[null,{"group":"map","match":"["},{"match":"open map|altaction|disabled|activechoice|on5","group":"map"}]}
                 """);
         Files.writeString(config.resolve("situations.json"), """
                 {"rules":[null,{"match":"["},{"match":"open map","when":[]},{"match":"toggle grid","when":"menu"}],
@@ -126,15 +127,20 @@ public final class MapScenarios {
         var alt = frame();
         assert alt.labels.contains("Left Alt") : alt.labels;
         assertClick(alt, "alt", "Left Alt");
+        assert alt.labels.contains("Right Alt");
         screen.button("keycaps.layer.alt").press();
     }
 
     private void assertClick(GuiGraphicsExtractor graphics, String key, String id) {
         Rect rect = graphics.keys.stream().filter(k -> k.label().equals(key))
                 .map(GuiGraphicsExtractor.KeyPaint::border).min(Comparator.comparingInt(Rect::x)).orElseThrow();
+        clickKey(rect);
+        assert clicked != null && id.equals(clicked.id()) : clicked;
+    }
+
+    private void clickKey(Rect rect) {
         clicked = null;
         assert click(rect.x() + 3, rect.y() + 3, MOUSE_BUTTON_LEFT);
-        assert clicked != null && id.equals(clicked.id()) : clicked;
     }
 
     private void actionColours() {
@@ -190,7 +196,7 @@ public final class MapScenarios {
             screen.keyPressed(new KeyEvent(code));
             var graphics = frame();
             assert graphics.outlines.stream().anyMatch(r -> r.color() == GOLD) : code;
-            if (code == KEY_LALT) assert graphics.labels.contains("leftonly");
+            if (code == KEY_LALT) checkHeldAlt(graphics);
             if (code == KEY_LCONTROL) assert graphics.labels.contains("chord");
             if (code == KEY_RCONTROL) assert !graphics.labels.contains("chord");
         }
@@ -209,6 +215,16 @@ public final class MapScenarios {
         screen.button("keycaps.layer.ctrl").press();
         assert frame().labels.contains("chord");
         screen.button("keycaps.layer.ctrl").press();
+    }
+
+    private void checkHeldAlt(GuiGraphicsExtractor graphics) {
+        assert graphics.labels.contains("leftonly");
+        assert graphics.labels.contains("Left Alt") && !graphics.labels.contains("Right Alt");
+        assertClick(graphics, "alt", "Left Alt");
+        Rect right = graphics.keys.stream().filter(k -> k.label().equals("alt"))
+                .map(GuiGraphicsExtractor.KeyPaint::border).max(Comparator.comparingInt(Rect::x)).orElseThrow();
+        clickKey(right);
+        assert clicked == null : clicked;
     }
 
     private void legend() {
@@ -290,16 +306,24 @@ public final class MapScenarios {
 
         // Smart hides the active F3 + D action until debug shortcuts are visible.
         assert plain.labels.contains("idle");
+        assert plain.labels.stream().noneMatch(l -> l.contains("f14:"));
         screen.button("keycaps.button.smart").press();
         var debug = frame();
         assert debug.labels.stream().anyMatch(l -> l.startsWith("f3: ")) : debug.labels;
         assert !debug.labels.contains("idle");
+        assert debug.labels.stream().anyMatch(l -> l.contains("f14: f3: debug.extra")) : debug.labels;
         screen.button("keycaps.button.smart").press();
 
         Rect swatch = frame().fills.stream().filter(r -> r.color() == BLUE && r.w() == 6).findFirst().orElseThrow();
         assert click(swatch.x(), swatch.y(), MOUSE_BUTTON_LEFT);
         var filtered = frame();
         assert filtered.labels.contains("Alt: altaction +1") : filtered.labels;
+        String line = filtered.labels.stream().filter(l -> l.contains("f16:")).findFirst().orElseThrow();
+        assert line.contains("f16: Alt: on5") && !line.contains("f18:") : line;
+        var pos = filtered.position(line);
+        var hover = draw(pos.x() + 1, pos.y());
+        assert hover.tooltip.stream().anyMatch(l -> l.contains("on5"));
+        assert hover.tooltip.stream().noneMatch(l -> l.contains("off4") || l.contains("on2"));
         assert filtered.keys.stream().anyMatch(k -> k.label().equals("h") && k.fill().color() == 0xd81166cc);
         assert click(swatch.x(), swatch.y(), MOUSE_BUTTON_LEFT);
     }
@@ -319,6 +343,30 @@ public final class MapScenarios {
     private static void assertTooltipStyle(GuiGraphicsExtractor hover, String action, ChatFormatting color) {
         Component line = hover.tooltipLines.stream().filter(c -> c.getString().contains(action)).findFirst().orElseThrow();
         assert line.getStyle().equals(Component.empty().withStyle(color).getStyle()) : line;
+    }
+
+    private void layerFallbacks(Path config) throws IOException {
+        // Spare needs V + F19. F19 also starts a sequence, so it has its own tab.
+        Files.writeString(config.resolve("situations.json"), """
+                {"fixed":[{"id":"follow","key":"key.keyboard.z","while":"Spare"},
+                          {"id":"both","key":"key.keyboard.left.alt","adds":"alt"}]}
+                """);
+        screen.resize(1000, 600);
+        assert frame().labels.stream().anyMatch(l -> l.contains("f19: +v: Spare"));
+        screen.button("keycaps.layer.hold").press();
+        var held = frame();
+        assert held.labels.contains("follow");
+        String line = held.labels.stream().filter(l -> l.contains("f19:")).findFirst().orElseThrow();
+        assert line.contains("f19: +v: Spare") : line;
+        var pos = held.position(line);
+        var hover = draw(pos.x() + 1, pos.y());
+        assert hover.tooltip.stream().anyMatch(l -> l.contains("v + f19: Spare")) : hover.tooltip;
+
+        // A real binding on the selected layer takes precedence over the modifier's plain action.
+        screen.button("keycaps.layer.alt").press();
+        var alt = frame();
+        assert alt.labels.contains("both") && !alt.labels.contains("Left Alt") : alt.labels;
+        assertClick(alt, "alt", "both");
     }
 
     private void resize() {

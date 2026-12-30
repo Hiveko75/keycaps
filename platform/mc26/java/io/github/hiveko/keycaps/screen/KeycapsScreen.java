@@ -862,9 +862,9 @@ public class KeycapsScreen extends Screen {
      * when only the right key works and that side is not the one held.
      */
     private String captionFor(Entry e, Layer view) {
-        String also = e.also() != null ? e.also() : null;
-        if (e.layer() == Layer.NORMAL && view != Layer.NORMAL) return Labels.caption(e);
-        if (e.layer() != view) {
+        String also = e.also();
+        // A tab's own plain binding has no layer prefix but may still require an extra key.
+        if (e.layer() != view && e.layer() != Layer.NORMAL) {
             String s = shortFor(e);
             if (also != null) s = s.substring(0, s.length() - 1) + "+" + also + ":"; // "Ctrl+Alt:"
             return s + " " + Labels.caption(e);
@@ -919,9 +919,10 @@ public class KeycapsScreen extends Screen {
         Map<String, Map<Layer, List<Entry>>> sorted = new LinkedHashMap<>();
         byKey.entrySet().stream().filter(e -> !capKeys.contains(e.getKey()))
                 .sorted(Map.Entry.comparingByKey()).forEach(e -> sorted.put(e.getKey(), e.getValue()));
+        Layer shown = view();
         for (Map.Entry<String, Map<Layer, List<Entry>>> k : sorted.entrySet()) {
             for (Layer l : layers) {
-                if (hidden(l, view()) || (view() != Layer.NORMAL && l != view())) continue;
+                if (!showsLayer(k.getKey(), l, shown)) continue;
                 if (conflictsOnly && !isConflict(k.getKey(), l)) continue;
                 for (Entry e : filtered(on(k.getKey(), l))) {
                     out.add(Component.empty().append(prefixFor(e, l)).append(Labels.keyName(k.getKey())).append(": ")
