@@ -1,0 +1,76 @@
+name: GitGuardian
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: github.repository == 'Hiveko75/keycaps' && github.ref_type == 'branch' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the checkout and select commits
+        id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          range="$GITHUB_SHA"
+          # Manual runs and new or rewritten histories need a fresh baseline.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
+          fi
+          count=$(git rev-list --count "$range")
+          test "$count" -gt 0
+          echo "range=$range" >> "$GITHUB_OUTPUT"
+          printf 'GitGuardian requested scope for %s on %s\n\n`%s` (%s commits)\n' \
+            "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$range" "$count" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan the selected history with ggshield
+        shell: bash
+        env:
+          GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
+          RANGE: ${{ steps.scope.outputs.range }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GITGUARDIAN_API_KEY" ]]; then
+            echo "::error::Set the GITGUARDIAN_API_KEY Actions secret with scan permission."
+            exit 1
+          fi
+          # Discard surrounding paste artifacts only. Never log any part of the key.
+          GITGUARDIAN_API_KEY=${GITGUARDIAN_API_KEY#$'\uFEFF'}
+          GITGUARDIAN_API_KEY=${GITGUARDIAN_API_KEY%$'\n'}
+          GITGUARDIAN_API_KEY=${GITGUARDIAN_API_KEY%$'\r'}
+          export LC_ALL=C
+          if [[ ! "$GITGUARDIAN_API_KEY" =~ ^[[:graph:]]+$ ]]; then
+            echo "::error::Invalid GitGuardian token format. Replace the repository secret with the unmasked scan token."
+            exit 1
+          fi
+
+          # Official GitGuardian ggshield v1.57.0. Keep all scanner output out of Actions logs.
+          image=gitguardian/ggshield@sha256:d3d524a9c4b8ec938c75f5a2517b1c53805e141d5b57eeedd42ceb402c3285ff
+          docker pull "$image"
+          result=0
+          docker run --rm --volume "$GITHUB_WORKSPACE:/data:ro" --workdir /data \
+            --env GITGUARDIAN_API_KEY --env GIT_CONFIG_COUNT=1 \
+            --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/data \
+            "$image" ggshield secret scan commit-range --all-secrets "$RANGE" \
+            >/dev/null 2>&1 || result=$?
+          if (( result != 0 )); then
+            echo "::error::GitGuardian did not clear the selected commits (exit $result). Check GitGuardian and scanner configuration."
+            exit 1
+          fi
+          echo 'ggshield completed successfully for the requested range.' >> "$GITHUB_STEP_SUMMARY"
